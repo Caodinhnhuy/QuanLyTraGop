@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Quản Lý Trả Góp",
+    "slug": "quan-ly-tra-gop",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#250910"
+    },
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tragop.quanlyhoso",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "vi",
+        "LSApplicationQueriesSchemes": ["tel", "sms", "zalo"]
+      }
+    },
+    "android": {
+      "package": "com.tragop.quanlyhoso"
+    },
+    "plugins": [
+      "expo-apple-authentication",
+      "expo-document-picker"
+    ]
+  }
+}

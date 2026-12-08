@@ -1,0 +1,280 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import React from 'react';
+import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Colors } from '../theme/colors';
+import { LoanContract } from '../types/loan';
+import { extractPhoneNumbers, formatVnd } from '../utils/formatters';
+import { computeContractSummary } from '../utils/installmentEngine';
+import { StatusBadge } from './StatusBadge';
+
+interface ContractCardProps {
+  contract: LoanContract;
+  onPress: () => void;
+  onQuickPayNext?: () => void;
+}
+
+export function ContractCard({
+  contract,
+  onPress,
+  onQuickPayNext,
+}: ContractCardProps) {
+  const summary = computeContractSummary(contract);
+  const phones = extractPhoneNumbers(contract.phone);
+
+  const handleCall = () => {
+    if (phones.length === 0) return;
+    if (phones.length === 1) {
+      Linking.openURL(`tel:${phones[0]}`);
+      return;
+    }
+    Alert.alert(
+      'Chọn số điện thoại để gọi',
+      contract.customerName,
+      [
+        ...phones.map((num) => ({
+          text: num,
+          onPress: () => Linking.openURL(`tel:${num}`),
+        })),
+        { text: 'Huỷ', style: 'cancel' },
+      ]
+    );
+  };
+
+  const handleQuickPay = () => {
+    if (!summary.nextDueTerm || !onQuickPayNext) return;
+    Alert.alert(
+      'Xác nhận thu tiền',
+      `Đánh dấu đã đóng Kỳ ${summary.nextDueTerm.termNumber} (${formatVnd(
+        summary.nextDueTerm.expectedAmount - summary.nextDueTerm.paidAmount
+      )}) cho ${contract.customerName}?`,
+      [
+        { text: 'Huỷ', style: 'cancel' },
+        {
+          text: 'Đã đóng đủ',
+          onPress: () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+              () => {}
+            );
+            onQuickPayNext();
+          },
+        },
+      ]
+    );
+  };
+
+  const progressColor =
+    summary.overallStatus === 'completed'
+      ? Colors.success
+      : summary.overallStatus === 'overdue'
+        ? Colors.danger
+        : summary.overallStatus === 'due_soon'
+          ? Colors.warning
+          : Colors.primary;
+
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      activeOpacity={0.78}
+      onPress={onPress}
+    >
+      <View style={styles.topRow}>
+        <View style={styles.codePill}>
+          <Text style={styles.codeText}>{contract.contractCode}</Text>
+        </View>
+        <StatusBadge
+          status={summary.overallStatus}
+          overdueCount={summary.overdueTerms.length}
+        />
+      </View>
+
+      <View style={styles.customerRow}>
+        <View style={styles.customerMeta}>
+          <Text style={styles.customerName} numberOfLines={1}>
+            {contract.customerName}
+          </Text>
+          <Text style={styles.subInfo} numberOfLines={1}>
+            {contract.gender} • Hồ sơ {contract.createdDate}
+            {contract.nationalId ? ` • CCCD ${contract.nationalId}` : ''}
+          </Text>
+        </View>
+        {phones.length > 0 && (
+          <TouchableOpacity
+            style={styles.callBtn}
+            onPress={handleCall}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="call" size={16} color={Colors.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={styles.progressWrap}>
+        <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${Math.round(summary.progressRatio * 100)}%`,
+                backgroundColor: progressColor,
+              },
+            ]}
+          />
+        </View>
+        <Text style={styles.progressLabel}>
+          {summary.paidTermsCount}/{summary.totalTerms} kỳ
+        </Text>
+      </View>
+
+      <View style={styles.footerRow}>
+        <View>
+          <Text style={styles.amountLabel}>
+            {summary.totalExpected === 0
+              ? 'Chưa nhập số tiền góp'
+              : summary.remainingAmount === 0
+                ? 'Đã thu đủ'
+                : `Còn lại: ${formatVnd(summary.remainingAmount)}`}
+          </Text>
+          {summary.nextDueTerm && (
+            <Text style={styles.nextDueText}>
+              Kỳ {summary.nextDueTerm.termNumber}: hẹn {summary.nextDueTerm.dueDate} (
+              {formatVnd(
+                summary.nextDueTerm.expectedAmount - summary.nextDueTerm.paidAmount
+              )}
+              )
+            </Text>
+          )}
+        </View>
+
+        {summary.nextDueTerm && summary.totalExpected > 0 && onQuickPayNext && (
+          <TouchableOpacity
+            style={styles.quickPayBtn}
+            onPress={handleQuickPay}
+          >
+            <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+            <Text style={styles.quickPayText}>Thu kỳ {summary.nextDueTerm.termNumber}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    shadowColor: '#250910',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  codePill: {
+    backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: '#F4CDD4',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  codeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.primaryDark,
+    letterSpacing: 0.4,
+  },
+  customerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  customerMeta: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  customerName: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginBottom: 2,
+  },
+  subInfo: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  callBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Colors.neutralSoft,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.separator,
+    paddingTop: 10,
+    gap: 8,
+  },
+  amountLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  nextDueText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  quickPayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  quickPayText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+});

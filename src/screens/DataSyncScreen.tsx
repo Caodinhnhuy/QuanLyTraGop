@@ -1,0 +1,433 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../context/AuthContext';
+import { useContracts } from '../context/ContractsContext';
+import {
+  exportContractsToExcel,
+  exportSampleTemplateExcel,
+  pickAndParseExcelFile,
+} from '../services/excelService';
+import { Colors } from '../theme/colors';
+
+export function DataSyncScreen() {
+  const { user, signOut } = useAuth();
+  const { contracts, importContracts, loadSampleData, wipeAllData } = useContracts();
+  const [busy, setBusy] = useState(false);
+  const [defaultTerms, setDefaultTerms] = useState('12');
+
+  const handleImportExcel = async () => {
+    try {
+      setBusy(true);
+      const parsedTerms = Math.max(1, parseInt(defaultTerms, 10) || 12);
+      const result = await pickAndParseExcelFile(parsedTerms);
+      if (!result) return;
+
+      if (result.contracts.length === 0) {
+        Alert.alert(
+          'Không đọc được dữ liệu',
+          `File "${result.fileName}" không có dòng hợp lệ nào (cần cột MÃ HĐ hoặc TÊN KHÁCH HÀNG).`
+        );
+        return;
+      }
+
+      Alert.alert(
+        'Xác nhận nhập Excel',
+        `Đã đọc ${result.contracts.length} hồ sơ từ "${result.fileName}"${
+          result.skippedRows > 0 ? ` (bỏ qua ${result.skippedRows} dòng trống)` : ''
+        }.\n\nBạn muốn gộp vào dữ liệu hiện có hay thay thế toàn bộ?`,
+        [
+          { text: 'Huỷ', style: 'cancel' },
+          {
+            text: 'Gộp (cập nhật trùng Mã HĐ)',
+            onPress: async () => {
+              const stats = await importContracts(result.contracts, 'merge');
+              Alert.alert(
+                'Nhập thành công',
+                `Đã thêm mới ${stats.added} hồ sơ, cập nhật ${stats.updated} hồ sơ.`
+              );
+            },
+          },
+          {
+            text: 'Thay thế tất cả',
+            style: 'destructive',
+            onPress: async () => {
+              const stats = await importContracts(result.contracts, 'replace');
+              Alert.alert('Nhập thành công', `Đã nạp ${stats.added} hồ sơ.`);
+            },
+          },
+        ]
+      );
+    } catch (err) {
+      Alert.alert(
+        'Lỗi đọc file Excel',
+        err instanceof Error ? err.message : 'Vui lòng kiểm tra lại định dạng file .xlsx/.csv.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (contracts.length === 0) {
+      Alert.alert('Chưa có dữ liệu', 'Hãy thêm ít nhất 1 hồ sơ trước khi xuất Excel.');
+      return;
+    }
+    try {
+      setBusy(true);
+      await exportContractsToExcel(contracts);
+    } catch (err) {
+      Alert.alert(
+        'Lỗi xuất Excel',
+        err instanceof Error ? err.message : 'Không thể tạo file Excel.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      setBusy(true);
+      await exportSampleTemplateExcel();
+    } catch (err) {
+      Alert.alert(
+        'Lỗi tạo file mẫu',
+        err instanceof Error ? err.message : 'Không thể tạo file mẫu.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleWipe = () => {
+    Alert.alert(
+      'Xoá toàn bộ dữ liệu?',
+      'Thao tác này sẽ xoá sạch tất cả hồ sơ đang lưu trên máy. Hãy xuất Excel sao lưu trước khi xoá!',
+      [
+        { text: 'Huỷ', style: 'cancel' },
+        {
+          text: 'Xoá sạch',
+          style: 'destructive',
+          onPress: wipeAllData,
+        },
+      ]
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.largeTitle}>Excel & Dữ liệu</Text>
+        <Text style={styles.subtitle}>
+          Chuyển dữ liệu từ file Excel cũ vào app hoặc xuất báo cáo gửi qua Zalo/Files.
+        </Text>
+
+        {busy && (
+          <View style={styles.busyBanner}>
+            <ActivityIndicator color={Colors.primary} />
+            <Text style={styles.busyText}>Đang xử lý file Excel...</Text>
+          </View>
+        )}
+
+        {/* Import Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={[styles.iconBox, { backgroundColor: Colors.primarySoft }]}>
+              <Ionicons name="cloud-upload-outline" size={22} color={Colors.primary} />
+            </View>
+            <View style={styles.cardTitleWrap}>
+              <Text style={styles.cardTitle}>Nhập từ file Excel (.xlsx / .csv)</Text>
+              <Text style={styles.cardDesc}>
+                Tự động nhận các cột: NGÀY LÊN HỒ SƠ, MÃ HĐ, TÊN KHÁCH HÀNG, Giới tính,
+                CCCD/ CMND, Số điện thoại, Địa chỉ và giữ nguyên số 0 đầu.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.inputLabel}>
+            Số kỳ mặc định (nếu file Excel chưa có cột SỐ KỲ):
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={defaultTerms}
+            onChangeText={setDefaultTerms}
+            keyboardType="number-pad"
+            placeholder="12"
+          />
+
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleImportExcel}
+            disabled={busy}
+          >
+            <Ionicons name="document-attach-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>Chọn file Excel để nhập</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Export Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={[styles.iconBox, { backgroundColor: Colors.successSoft }]}>
+              <Ionicons name="share-outline" size={22} color={Colors.success} />
+            </View>
+            <View style={styles.cardTitleWrap}>
+              <Text style={styles.cardTitle}>Xuất ra Excel (.xlsx)</Text>
+              <Text style={styles.cardDesc}>
+                Xuất 2 sheet (Danh sách hồ sơ + Chi tiết từng kỳ đóng) để sao lưu hoặc
+                gửi báo cáo qua Zalo, AirDrop, iCloud Drive.
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: Colors.success }]}
+            onPress={handleExportExcel}
+            disabled={busy}
+          >
+            <Ionicons name="download-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>
+              Xuất {contracts.length} hồ sơ ra Excel
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={handleDownloadTemplate}
+            disabled={busy}
+          >
+            <Text style={styles.secondaryBtnText}>Tải file Excel mẫu chuẩn</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Utilities */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Tiện ích dữ liệu</Text>
+          <TouchableOpacity
+            style={styles.rowAction}
+            onPress={async () => {
+              await loadSampleData();
+              Alert.alert('Đã nạp dữ liệu mẫu', 'Bạn có thể xem thử ở tab Tổng quan & Hồ sơ.');
+            }}
+          >
+            <Ionicons name="sparkles-outline" size={20} color={Colors.primary} />
+            <Text style={styles.rowActionText}>Nạp 4 hồ sơ mẫu để dùng thử</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.rowAction, { borderBottomWidth: 0 }]}
+            onPress={handleWipe}
+          >
+            <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+            <Text style={[styles.rowActionText, { color: Colors.danger }]}>
+              Xoá toàn bộ dữ liệu trên máy
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Account / iCloud Sign-In Status */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Tài khoản</Text>
+          <View style={styles.accountRow}>
+            <View style={[styles.iconBox, { backgroundColor: Colors.primarySoft }]}>
+              <Ionicons
+                name={user?.provider === 'apple' ? 'logo-apple' : 'person-outline'}
+                size={22}
+                color={Colors.primary}
+              />
+            </View>
+            <View style={styles.cardTitleWrap}>
+              <Text style={styles.accountName}>
+                {user?.fullName || 'Người dùng'}
+              </Text>
+              <Text style={styles.accountMeta}>
+                {user?.provider === 'apple'
+                  ? user.email || 'Đã đăng nhập qua Apple ID / iCloud'
+                  : 'Đang dùng chế độ Offline trên máy'}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={() => {
+              Alert.alert('Đăng xuất?', 'Bạn muốn đăng xuất khỏi tài khoản hiện tại?', [
+                { text: 'Huỷ', style: 'cancel' },
+                { text: 'Đăng xuất', style: 'destructive', onPress: signOut },
+              ]);
+            }}
+          >
+            <Ionicons name="log-out-outline" size={18} color={Colors.danger} />
+            <Text style={styles.logoutText}>Đăng xuất</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 36,
+  },
+  largeTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    marginTop: 4,
+    marginBottom: 16,
+    lineHeight: 20,
+  },
+  busyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.primarySoft,
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  busyText: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  card: {
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
+  },
+  iconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitleWrap: {
+    flex: 1,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  cardDesc: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
+  input: {
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    marginBottom: 12,
+    color: Colors.textPrimary,
+  },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.primary,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  secondaryBtn: {
+    marginTop: 10,
+    backgroundColor: Colors.neutralSoft,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  secondaryBtnText: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  rowAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.separator,
+  },
+  rowActionText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+    marginBottom: 14,
+  },
+  accountName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  accountMeta: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.dangerSoft,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  logoutText: {
+    color: Colors.danger,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+});
