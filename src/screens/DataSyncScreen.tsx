@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CloudConfigModal } from '../components/CloudConfigModal';
 import { useAuth } from '../context/AuthContext';
 import { useContracts } from '../context/ContractsContext';
 import {
@@ -21,10 +22,19 @@ import {
 import { Colors } from '../theme/colors';
 
 export function DataSyncScreen() {
-  const { user, signOut } = useAuth();
-  const { contracts, importContracts, loadSampleData, wipeAllData } = useContracts();
+  const { user, signOut, refreshCloudConfig } = useAuth();
+  const {
+    contracts,
+    syncStatus,
+    syncError,
+    syncNow,
+    importContracts,
+    loadSampleData,
+    wipeAllData,
+  } = useContracts();
   const [busy, setBusy] = useState(false);
   const [defaultTerms, setDefaultTerms] = useState('12');
+  const [showCloudModal, setShowCloudModal] = useState(false);
 
   const handleImportExcel = async () => {
     try {
@@ -236,13 +246,19 @@ export function DataSyncScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Account / iCloud Sign-In Status */}
+        {/* Account & Google Cloud Sync */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Tài khoản</Text>
+          <Text style={styles.cardTitle}>Tài khoản & Đồng bộ Google Cloud</Text>
           <View style={styles.accountRow}>
             <View style={[styles.iconBox, { backgroundColor: Colors.primarySoft }]}>
               <Ionicons
-                name={user?.provider === 'apple' ? 'logo-apple' : 'person-outline'}
+                name={
+                  user?.provider === 'google'
+                    ? 'logo-google'
+                    : user?.provider === 'apple'
+                      ? 'logo-apple'
+                      : 'person-outline'
+                }
                 size={22}
                 color={Colors.primary}
               />
@@ -252,12 +268,52 @@ export function DataSyncScreen() {
                 {user?.fullName || 'Người dùng'}
               </Text>
               <Text style={styles.accountMeta}>
-                {user?.provider === 'apple'
-                  ? user.email || 'Đã đăng nhập qua Apple ID / iCloud'
+                {user?.provider === 'google'
+                  ? user.email || 'Đã đăng nhập Google'
                   : 'Đang dùng chế độ Offline trên máy'}
               </Text>
+              {user?.provider === 'google' && (
+                <Text
+                  style={[
+                    styles.syncBadgeText,
+                    {
+                      color:
+                        syncStatus === 'error'
+                          ? Colors.danger
+                          : syncStatus === 'synced'
+                            ? Colors.success
+                            : Colors.warning,
+                    },
+                  ]}
+                >
+                  {syncStatus === 'synced'
+                    ? '● Đã đồng bộ lên Google Cloud'
+                    : syncStatus === 'syncing'
+                      ? '● Đang đồng bộ...'
+                      : `● Lỗi đồng bộ: ${syncError || 'Thử lại'}`}
+                </Text>
+              )}
             </View>
           </View>
+
+          {user?.provider === 'google' && (
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { marginTop: 0, marginBottom: 10 }]}
+              onPress={async () => {
+                await syncNow();
+                Alert.alert('Đồng bộ hoàn tất', 'Dữ liệu đã được cập nhật mới nhất.');
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Đồng bộ Google Cloud ngay</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { marginTop: 0, marginBottom: 10 }]}
+            onPress={() => setShowCloudModal(true)}
+          >
+            <Text style={styles.secondaryBtnText}>Cấu hình Cloud (Supabase)</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.logoutBtn}
@@ -269,10 +325,23 @@ export function DataSyncScreen() {
             }}
           >
             <Ionicons name="log-out-outline" size={18} color={Colors.danger} />
-            <Text style={styles.logoutText}>Đăng xuất</Text>
+            <Text style={styles.logoutText}>
+              {user?.provider === 'local'
+                ? 'Đổi sang đăng nhập Google'
+                : 'Đăng xuất'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <CloudConfigModal
+        visible={showCloudModal}
+        onClose={() => setShowCloudModal(false)}
+        onSaved={async () => {
+          await refreshCloudConfig();
+          Alert.alert('Đã lưu cấu hình Cloud');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -415,6 +484,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
     marginTop: 2,
+  },
+  syncBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 4,
   },
   logoutBtn: {
     flexDirection: 'row',

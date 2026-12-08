@@ -4,6 +4,7 @@ import { Colors } from '../theme/colors';
 
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
+  centered?: boolean;
 }
 
 const DIMENSIONS = {
@@ -12,10 +13,16 @@ const DIMENSIONS = {
   lg: { width: 210, height: 54 },
 };
 
-export function BrandLogo({ size = 'sm' }: BrandLogoProps) {
+export function BrandLogo({ size = 'sm', centered = false }: BrandLogoProps) {
   const dim = DIMENSIONS[size];
   return (
-    <View style={[styles.badge, size === 'lg' && styles.badgeLg]}>
+    <View
+      style={[
+        styles.badge,
+        size === 'lg' && styles.badgeLg,
+        centered && { alignSelf: 'center' },
+      ]}
+    >
       <Image
         source={require('../../assets/company_logo.png')}
         style={{ width: dim.width, height: dim.height }}

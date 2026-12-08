@@ -7,6 +7,14 @@ import React, {
   useState,
 } from 'react';
 import {
+  deleteCloudContract,
+  fetchCloudContracts,
+  mergeLocalAndCloudContracts,
+  upsertCloudContract,
+  upsertCloudContractsBatch,
+  wipeCloudContracts,
+} from '../services/supabaseService';
+import {
   clearAllContracts,
   loadContracts,
   saveContracts,
@@ -21,10 +29,17 @@ import {
   updateContractFromForm,
 } from '../utils/installmentEngine';
 import { buildDemoContracts } from '../utils/sampleData';
+import { useAuth } from './AuthContext';
+
+export type CloudSyncStatus = 'offline' | 'syncing' | 'synced' | 'error';
 
 interface ContractsContextValue {
   contracts: LoanContract[];
   loading: boolean;
+  syncStatus: CloudSyncStatus;
+  syncError: string | null;
+  lastSyncedAt: string | null;
+  syncNow: () => Promise<void>;
   addContract: (input: ContractFormInput) => Promise<LoanContract>;
   editContract: (
     id: string,
@@ -53,17 +68,59 @@ interface ContractsContextValue {
 const ContractsContext = createContext<ContractsContextValue | null>(null);
 
 export function ContractsProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [contracts, setContracts] = useState<LoanContract[]>([]);
   const contractsRef = useRef<LoanContract[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('offline');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const cloudUserId = user?.provider === 'google' ? user.id : null;
+
+  const syncWithCloud = useCallback(
+    async (localList: LoanContract[]) => {
+      if (!cloudUserId) {
+        setSyncStatus('offline');
+        return;
+      }
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        const cloudList = await fetchCloudContracts(cloudUserId);
+        const { merged, toUpload } = mergeLocalAndCloudContracts(
+          localList,
+          cloudList
+        );
+        if (toUpload.length > 0) {
+          await upsertCloudContractsBatch(cloudUserId, toUpload);
+        }
+        contractsRef.current = merged;
+        setContracts(merged);
+        await saveContracts(merged);
+        setSyncStatus('synced');
+        setLastSyncedAt(new Date().toISOString());
+      } catch (err) {
+        setSyncStatus('error');
+        setSyncError(
+          err instanceof Error ? err.message : 'Không thể đồng bộ Google Cloud.'
+        );
+      }
+    },
+    [cloudUserId]
+  );
 
   useEffect(() => {
     let mounted = true;
     loadContracts()
-      .then((data) => {
-        if (mounted) {
-          contractsRef.current = data;
-          setContracts(data);
+      .then(async (localData) => {
+        if (!mounted) return;
+        contractsRef.current = localData;
+        setContracts(localData);
+        if (cloudUserId) {
+          await syncWithCloud(localData);
+        } else {
+          setSyncStatus('offline');
         }
       })
       .finally(() => {
@@ -74,50 +131,97 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [cloudUserId, syncWithCloud]);
 
-  const persist = useCallback(async (updater: (prev: LoanContract[]) => LoanContract[]) => {
-    const next = updater(contractsRef.current);
-    contractsRef.current = next;
-    setContracts(next);
-    await saveContracts(next);
-  }, []);
+  const syncNow = useCallback(async () => {
+    await syncWithCloud(contractsRef.current);
+  }, [syncWithCloud]);
+
+  const persist = useCallback(
+    async (updater: (prev: LoanContract[]) => LoanContract[]) => {
+      const next = updater(contractsRef.current);
+      contractsRef.current = next;
+      setContracts(next);
+      await saveContracts(next);
+      return next;
+    },
+    []
+  );
+
+  const syncSingleInBackground = useCallback(
+    (contract: LoanContract | undefined) => {
+      if (!cloudUserId || !contract) return;
+      setSyncStatus('syncing');
+      upsertCloudContract(cloudUserId, contract)
+        .then(() => {
+          setSyncStatus('synced');
+          setSyncError(null);
+          setLastSyncedAt(new Date().toISOString());
+        })
+        .catch((err) => {
+          setSyncStatus('error');
+          setSyncError(
+            err instanceof Error ? err.message : 'Lỗi đồng bộ lên Cloud.'
+          );
+        });
+    },
+    [cloudUserId]
+  );
 
   const addContract = useCallback(
     async (input: ContractFormInput) => {
       const created = createContractFromForm(input);
       await persist((prev) => [created, ...prev]);
+      syncSingleInBackground(created);
       return created;
     },
-    [persist]
+    [persist, syncSingleInBackground]
   );
 
   const editContract = useCallback(
     async (id: string, input: ContractFormInput, regenerateSchedule: boolean) => {
-      await persist((prev) =>
+      const next = await persist((prev) =>
         prev.map((c) =>
           c.id === id ? updateContractFromForm(c, input, regenerateSchedule) : c
         )
       );
+      syncSingleInBackground(next.find((c) => c.id === id));
     },
-    [persist]
+    [persist, syncSingleInBackground]
   );
 
   const deleteContract = useCallback(
     async (id: string) => {
       await persist((prev) => prev.filter((c) => c.id !== id));
+      if (cloudUserId) {
+        setSyncStatus('syncing');
+        deleteCloudContract(cloudUserId, id)
+          .then(() => {
+            setSyncStatus('synced');
+            setLastSyncedAt(new Date().toISOString());
+          })
+          .catch((err) => {
+            setSyncStatus('error');
+            setSyncError(
+              err instanceof Error ? err.message : 'Lỗi xoá dữ liệu trên Cloud.'
+            );
+          });
+      }
     },
-    [persist]
+    [cloudUserId, persist]
   );
 
   const toggleTerm = useCallback(
     async (contractId: string, termNumber: number) => {
       const today = getTodayVnDate();
-      await persist((prev) =>
-        prev.map((c) => (c.id === contractId ? toggleTermPaid(c, termNumber, today) : c))
+      const next = await persist((prev) =>
+        prev.map((c) =>
+          c.id === contractId ? toggleTermPaid(c, termNumber, today) : c
+        )
       );
+      syncSingleInBackground(next.find((c) => c.id === contractId));
     },
-    [persist]
+    [persist, syncSingleInBackground]
   );
 
   const updateTermPayment = useCallback(
@@ -128,36 +232,52 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
       paidDate: string,
       paymentNote?: string
     ) => {
-      await persist((prev) =>
+      const next = await persist((prev) =>
         prev.map((c) =>
           c.id === contractId
             ? recordTermPayment(c, termNumber, paidAmount, paidDate, paymentNote)
             : c
         )
       );
+      syncSingleInBackground(next.find((c) => c.id === contractId));
     },
-    [persist]
+    [persist, syncSingleInBackground]
   );
 
   const payNextTerm = useCallback(
     async (contractId: string) => {
       const today = getTodayVnDate();
-      await persist((prev) =>
-        prev.map((c) => (c.id === contractId ? payNextUnpaidTerm(c, today) : c))
+      const next = await persist((prev) =>
+        prev.map((c) =>
+          c.id === contractId ? payNextUnpaidTerm(c, today) : c
+        )
       );
+      syncSingleInBackground(next.find((c) => c.id === contractId));
     },
-    [persist]
+    [persist, syncSingleInBackground]
   );
 
   const importContracts = useCallback(
     async (incoming: LoanContract[], mode: 'merge' | 'replace') => {
       if (mode === 'replace') {
         await persist(() => incoming);
+        if (cloudUserId) {
+          setSyncStatus('syncing');
+          wipeCloudContracts(cloudUserId)
+            .then(() => upsertCloudContractsBatch(cloudUserId, incoming))
+            .then(() => {
+              setSyncStatus('synced');
+              setLastSyncedAt(new Date().toISOString());
+            })
+            .catch(() => setSyncStatus('error'));
+        }
         return { added: incoming.length, updated: 0 };
       }
 
       let added = 0;
       let updated = 0;
+      const touched: LoanContract[] = [];
+
       await persist((prev) => {
         const byCode = new Map<string, number>();
         const next = [...prev];
@@ -170,12 +290,15 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
           const codeKey = item.contractCode.trim().toUpperCase();
           const existingIdx = byCode.get(codeKey);
           if (existingIdx !== undefined) {
-            next[existingIdx] = { ...item, id: next[existingIdx].id };
+            const mergedItem = { ...item, id: next[existingIdx].id };
+            next[existingIdx] = mergedItem;
+            touched.push(mergedItem);
             updated += 1;
           } else {
             byCode.set(codeKey, next.length);
             next.push(item);
             addedItems.push(item);
+            touched.push(item);
             added += 1;
           }
         }
@@ -183,25 +306,47 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
           ? [...addedItems, ...next.slice(0, next.length - addedItems.length)]
           : next;
       });
+
+      if (cloudUserId && touched.length > 0) {
+        setSyncStatus('syncing');
+        upsertCloudContractsBatch(cloudUserId, touched)
+          .then(() => {
+            setSyncStatus('synced');
+            setLastSyncedAt(new Date().toISOString());
+          })
+          .catch(() => setSyncStatus('error'));
+      }
+
       return { added, updated };
     },
-    [persist]
+    [cloudUserId, persist]
   );
 
   const loadSampleData = useCallback(async () => {
     const demo = buildDemoContracts();
+    let inserted: LoanContract[] = [];
     await persist((prev) => {
-      const existingCodes = new Set(prev.map((c) => c.contractCode.toUpperCase()));
-      const fresh = demo.filter((d) => !existingCodes.has(d.contractCode.toUpperCase()));
-      return [...fresh, ...prev];
+      const existingCodes = new Set(
+        prev.map((c) => c.contractCode.toUpperCase())
+      );
+      inserted = demo.filter(
+        (d) => !existingCodes.has(d.contractCode.toUpperCase())
+      );
+      return [...inserted, ...prev];
     });
-  }, [persist]);
+    if (cloudUserId && inserted.length > 0) {
+      upsertCloudContractsBatch(cloudUserId, inserted).catch(() => {});
+    }
+  }, [cloudUserId, persist]);
 
   const wipeAllData = useCallback(async () => {
     await clearAllContracts();
     contractsRef.current = [];
     setContracts([]);
-  }, []);
+    if (cloudUserId) {
+      wipeCloudContracts(cloudUserId).catch(() => {});
+    }
+  }, [cloudUserId]);
 
   const getContractById = useCallback(
     (id: string) => contracts.find((c) => c.id === id),
@@ -213,6 +358,10 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
       value={{
         contracts,
         loading,
+        syncStatus,
+        syncError,
+        lastSyncedAt,
+        syncNow,
         addContract,
         editContract,
         deleteContract,

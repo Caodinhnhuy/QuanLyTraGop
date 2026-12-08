@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,26 +10,39 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
+import { CloudConfigModal } from '../components/CloudConfigModal';
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../theme/colors';
 
 export function LoginScreen() {
-  const { appleAuthAvailable, signInWithApple, signInLocal } = useAuth();
+  const {
+    isCloudConfigured,
+    refreshCloudConfig,
+    signInWithGoogle,
+    signInLocal,
+  } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [showCloudConfig, setShowCloudConfig] = useState(false);
 
-  const handleAppleLogin = async () => {
+  const handleGoogleLogin = async () => {
+    if (!isCloudConfigured) {
+      setShowCloudConfig(true);
+      return;
+    }
+
     try {
       setBusy(true);
-      await signInWithApple();
+      await signInWithGoogle();
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'ERR_REQUEST_CANCELED') {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === 'AUTH_CANCELED') {
         return;
       }
-      Alert.alert(
-        'Không thể đăng nhập Apple / iCloud',
-        'Khi chạy thử qua Expo Go, Apple ID có thể bị giới hạn theo Bundle ID của Expo Go (bản build .ipa độc lập sẽ hỗ trợ đầy đủ).\n\nBạn có thể nhấn "Vào nhanh không cần Apple ID" bên dưới để sử dụng ngay.'
-      );
+      if (msg === 'CLOUD_NOT_CONFIGURED') {
+        setShowCloudConfig(true);
+        return;
+      }
+      Alert.alert('Lỗi đăng nhập Google', msg);
     } finally {
       setBusy(false);
     }
@@ -39,45 +51,52 @@ export function LoginScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.topDecor}>
-        <BrandLogo size="lg" />
+        <BrandLogo size="lg" centered />
         <Text style={styles.heroHeading}>Quản Lý Hồ Sơ Trả Góp</Text>
         <Text style={styles.heroSub}>
-          Theo dõi lịch đóng tiền, quá hạn và xuất nhập Excel nhanh chóng trên iPhone
+          Đăng nhập Google để tự động lưu hồ sơ lên Cloud — xoá app cài lại dữ liệu
+          vẫn còn nguyên.
         </Text>
       </View>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Đăng nhập tài khoản</Text>
         <Text style={styles.cardDesc}>
-          Sử dụng Apple ID / iCloud trên iPhone để bảo vệ và cá nhân hoá phiên làm việc của bạn.
+          Hỗ trợ đồng bộ dữ liệu theo tài khoản Google trên mọi iPhone.
         </Text>
 
         {busy ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.loadingText}>Đang xác thực Apple ID...</Text>
+            <Text style={styles.loadingText}>Đang kết nối tài khoản Google...</Text>
           </View>
         ) : (
           <>
-            {appleAuthAvailable ? (
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                cornerRadius={14}
-                style={styles.appleNativeBtn}
-                onPress={handleAppleLogin}
-              />
-            ) : (
-              <TouchableOpacity
-                style={styles.appleFallbackBtn}
-                onPress={handleAppleLogin}
-              >
-                <Ionicons name="logo-apple" size={20} color="#FFFFFF" />
-                <Text style={styles.appleFallbackText}>
-                  Đăng nhập bằng Apple / iCloud
-                </Text>
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity
+              style={styles.googleBtn}
+              onPress={handleGoogleLogin}
+            >
+              <View style={styles.googleIconBox}>
+                <Ionicons name="logo-google" size={18} color="#DB4437" />
+              </View>
+              <Text style={styles.googleBtnText}>
+                {isCloudConfigured
+                  ? 'Đăng nhập bằng Google'
+                  : 'Đăng nhập bằng Google (Cài Cloud)'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.cloudLinkBtn}
+              onPress={() => setShowCloudConfig(true)}
+            >
+              <Ionicons name="cloud-outline" size={15} color={Colors.primary} />
+              <Text style={styles.cloudLinkText}>
+                {isCloudConfigured
+                  ? 'Đã kết nối Cloud (chạm để sửa)'
+                  : 'Cấu hình kết nối Supabase Cloud'}
+              </Text>
+            </TouchableOpacity>
 
             <View style={styles.dividerRow}>
               <View style={styles.dividerLine} />
@@ -89,21 +108,33 @@ export function LoginScreen() {
               style={styles.localBtn}
               onPress={() => signInLocal()}
             >
-              <Ionicons name="person-circle-outline" size={20} color={Colors.primary} />
+              <Ionicons name="phone-portrait-outline" size={19} color={Colors.primary} />
               <Text style={styles.localBtnText}>
-                Vào nhanh (Dùng offline trên máy)
+                Vào nhanh (Lưu trực tiếp trên iPhone)
               </Text>
             </TouchableOpacity>
           </>
         )}
 
         <View style={styles.securityNote}>
-          <Ionicons name="lock-closed-outline" size={15} color={Colors.textSecondary} />
+          <Ionicons name="shield-checkmark-outline" size={15} color={Colors.textSecondary} />
           <Text style={styles.securityText}>
-            Dữ liệu hồ sơ khách hàng được lưu trực tiếp trên iPhone của bạn.
+            Dữ liệu luôn được lưu sẵn trên máy kể cả khi mất mạng.
           </Text>
         </View>
       </View>
+
+      <CloudConfigModal
+        visible={showCloudConfig}
+        onClose={() => setShowCloudConfig(false)}
+        onSaved={async () => {
+          await refreshCloudConfig();
+          Alert.alert(
+            'Đã lưu cấu hình Cloud',
+            'Bây giờ bạn có thể bấm "Đăng nhập bằng Google" để bắt đầu đồng bộ.'
+          );
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -132,7 +163,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 20,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   card: {
     backgroundColor: Colors.card,
@@ -151,7 +182,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.textSecondary,
     marginTop: 6,
-    marginBottom: 20,
+    marginBottom: 18,
     lineHeight: 20,
   },
   loadingWrap: {
@@ -164,28 +195,50 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  appleNativeBtn: {
-    width: '100%',
-    height: 52,
-  },
-  appleFallbackBtn: {
+  googleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#000000',
+    gap: 10,
+    backgroundColor: Colors.primary,
     height: 52,
     borderRadius: 14,
+    shadowColor: Colors.primaryDark,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
   },
-  appleFallbackText: {
+  googleIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleBtnText: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
+  },
+  cloudLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 4,
+  },
+  cloudLinkText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 16,
+    marginVertical: 14,
     gap: 10,
   },
   dividerLine: {
@@ -211,7 +264,7 @@ const styles = StyleSheet.create({
   },
   localBtnText: {
     color: Colors.primaryDark,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   securityNote: {
@@ -224,5 +277,6 @@ const styles = StyleSheet.create({
   securityText: {
     fontSize: 12,
     color: Colors.textSecondary,
+    flexShrink: 1,
   },
 });
