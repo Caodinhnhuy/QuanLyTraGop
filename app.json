@@ -4,6 +4,15 @@
     "slug": "quan-ly-tra-gop",
     "scheme": "quanlytragop",
     "version": "1.0.0",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 3000,
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      },
+      "url": "https://u.expo.dev/5e8f5e13-2d5b-4cdf-b086-a8d0f8cdaa11"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,7 +28,11 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "CFBundleDevelopmentRegion": "vi",
-        "LSApplicationQueriesSchemes": ["tel", "sms", "zalo"]
+        "LSApplicationQueriesSchemes": [
+          "tel",
+          "sms",
+          "zalo"
+        ]
       }
     },
     "android": {
@@ -28,6 +41,12 @@
     "plugins": [
       "expo-apple-authentication",
       "expo-document-picker"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5e8f5e13-2d5b-4cdf-b086-a8d0f8cdaa11"
+      }
+    },
+    "owner": "ahinek270525"
   }
 }

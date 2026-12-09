@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,8 +34,47 @@ export function DataSyncScreen() {
     wipeAllData,
   } = useContracts();
   const [busy, setBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [defaultTerms, setDefaultTerms] = useState('12');
   const [showCloudModal, setShowCloudModal] = useState(false);
+
+  const handleCheckOtaUpdate = async () => {
+    if (!Updates.isEnabled) {
+      Alert.alert(
+        'Chưa bật cập nhật OTA',
+        'Tính năng này hoạt động trên bản .ipa đã cấu hình EAS Update (chạy npx eas update:configure trước khi build .ipa).'
+      );
+      return;
+    }
+    try {
+      setCheckingUpdate(true);
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        Alert.alert('Đang ở bản mới nhất', 'Ứng dụng chưa có bản cập nhật mới.');
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      Alert.alert(
+        'Đã tải xong bản cập nhật mới',
+        'Ứng dụng sẽ khởi động lại ngay để áp dụng giao diện & tính năng mới.',
+        [
+          {
+            text: 'Cập nhật ngay',
+            onPress: () => {
+              Updates.reloadAsync().catch(() => {});
+            },
+          },
+        ]
+      );
+    } catch (err) {
+      Alert.alert(
+        'Lỗi kiểm tra cập nhật',
+        err instanceof Error ? err.message : 'Vui lòng kiểm tra kết nối mạng.'
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const handleImportExcel = async () => {
     try {
@@ -307,6 +347,18 @@ export function DataSyncScreen() {
               <Text style={styles.secondaryBtnText}>Đồng bộ Google Cloud ngay</Text>
             </TouchableOpacity>
           )}
+
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { marginTop: 0, marginBottom: 10 }]}
+            onPress={handleCheckOtaUpdate}
+            disabled={checkingUpdate}
+          >
+            <Text style={styles.secondaryBtnText}>
+              {checkingUpdate
+                ? 'Đang kiểm tra cập nhật...'
+                : 'Kiểm tra cập nhật ứng dụng (OTA)'}
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.secondaryBtn, { marginTop: 0, marginBottom: 10 }]}
