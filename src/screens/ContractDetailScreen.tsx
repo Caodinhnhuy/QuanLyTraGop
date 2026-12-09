@@ -86,9 +86,14 @@ export function ContractDetailScreen({ navigation, route }: Props) {
       {/* Top Status & Progress Card */}
       <View style={styles.card}>
         <View style={styles.topRow}>
-          <View style={styles.codePill}>
+          <TouchableOpacity
+            style={styles.codePill}
+            onPress={() => handleCopy('Mã hợp đồng', contract.contractCode)}
+            activeOpacity={0.7}
+          >
             <Text style={styles.codeText}>{contract.contractCode}</Text>
-          </View>
+            <Ionicons name="copy-outline" size={14} color={Colors.primaryDark} />
+          </TouchableOpacity>
           <StatusBadge
             status={summary.overallStatus}
             overdueCount={summary.overdueTerms.length}
@@ -155,9 +160,9 @@ export function ContractDetailScreen({ navigation, route }: Props) {
             ) : null}
             {(contract.documentFee || contract.insuranceFee) ? (
               <View style={styles.feeRow}>
-                <Text style={styles.feeLabel}>Phí hồ sơ / Bảo hiểm</Text>
+                <Text style={styles.feeLabel}>Phí hồ sơ & Bảo hiểm</Text>
                 <Text style={styles.feeVal}>
-                  {formatVnd(contract.documentFee ?? 0)} / {formatVnd(contract.insuranceFee ?? 0)}
+                  {formatVnd((contract.documentFee ?? 0) + (contract.insuranceFee ?? 0))}
                 </Text>
               </View>
             ) : null}
@@ -453,6 +458,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   codePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: Colors.primarySoft,
     borderWidth: 1,
     borderColor: '#F4CDD4',

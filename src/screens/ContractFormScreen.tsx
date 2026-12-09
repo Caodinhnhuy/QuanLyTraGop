@@ -84,11 +84,10 @@ export function ContractFormScreen({ navigation, route }: Props) {
         ? formatNumberGrouped(existing.totalAmount)
         : ''
   );
-  const [documentFeeText, setDocumentFeeText] = useState(
-    existing?.documentFee ? formatNumberGrouped(existing.documentFee) : ''
-  );
-  const [insuranceFeeText, setInsuranceFeeText] = useState(
-    existing?.insuranceFee ? formatNumberGrouped(existing.insuranceFee) : ''
+  const existingCombinedFee =
+    (existing?.documentFee ?? 0) + (existing?.insuranceFee ?? 0);
+  const [combinedFeeText, setCombinedFeeText] = useState(
+    existingCombinedFee > 0 ? formatNumberGrouped(existingCombinedFee) : ''
   );
   const [interestRateText, setInterestRateText] = useState(
     existing?.interestRateMonthly !== undefined
@@ -182,8 +181,8 @@ export function ContractFormScreen({ navigation, route }: Props) {
   const productPrice = parseCurrencyDigits(productPriceText);
   const downPayment = parseCurrencyDigits(downPaymentText);
   const loanPrincipal = parseCurrencyDigits(loanPrincipalText);
-  const documentFee = parseCurrencyDigits(documentFeeText);
-  const insuranceFee = parseCurrencyDigits(insuranceFeeText);
+  const documentFee = parseCurrencyDigits(combinedFeeText);
+  const insuranceFee = 0;
   const interestRateMonthly = parseDecimalPercent(interestRateText);
   const totalTerms = Math.max(1, parseInt(totalTermsText, 10) || 1);
   const amountPerTerm = parseCurrencyDigits(amountPerTermText);
@@ -599,48 +598,24 @@ export function ContractFormScreen({ navigation, route }: Props) {
             keyboardType="number-pad"
           />
 
-          <View style={styles.rowTwo}>
-            <View style={styles.col}>
-              <Text style={styles.label}>Phí hồ sơ (VNĐ)</Text>
-              <TextInput
-                style={styles.input}
-                value={documentFeeText}
-                onChangeText={(txt) => {
-                  const val = parseCurrencyDigits(txt);
-                  setDocumentFeeText(val > 0 ? formatNumberGrouped(val) : '');
-                  applyQuoteToPayments({
-                    principal: loanPrincipal,
-                    docFee: val,
-                    insFee: insuranceFee,
-                    rate: interestRateMonthly,
-                    terms: totalTerms,
-                    includeFeesInBase: feeInPrincipal,
-                  });
-                }}
-                keyboardType="number-pad"
-              />
-            </View>
-            <View style={styles.col}>
-              <Text style={styles.label}>Phí bảo hiểm (VNĐ)</Text>
-              <TextInput
-                style={styles.input}
-                value={insuranceFeeText}
-                onChangeText={(txt) => {
-                  const val = parseCurrencyDigits(txt);
-                  setInsuranceFeeText(val > 0 ? formatNumberGrouped(val) : '');
-                  applyQuoteToPayments({
-                    principal: loanPrincipal,
-                    docFee: documentFee,
-                    insFee: val,
-                    rate: interestRateMonthly,
-                    terms: totalTerms,
-                    includeFeesInBase: feeInPrincipal,
-                  });
-                }}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
+          <Text style={styles.label}>Phí hồ sơ & Bảo hiểm (VNĐ)</Text>
+          <TextInput
+            style={styles.input}
+            value={combinedFeeText}
+            onChangeText={(txt) => {
+              const val = parseCurrencyDigits(txt);
+              setCombinedFeeText(val > 0 ? formatNumberGrouped(val) : '');
+              applyQuoteToPayments({
+                principal: loanPrincipal,
+                docFee: val,
+                insFee: 0,
+                rate: interestRateMonthly,
+                terms: totalTerms,
+                includeFeesInBase: feeInPrincipal,
+              });
+            }}
+            keyboardType="number-pad"
+          />
 
           <View style={styles.switchRow}>
             <View style={styles.switchTextWrap}>
