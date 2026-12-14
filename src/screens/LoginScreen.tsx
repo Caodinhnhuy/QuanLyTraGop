@@ -2,12 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { appAlert } from '../utils/appAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
 import { CloudConfigModal } from '../components/CloudConfigModal';
@@ -42,7 +42,7 @@ export function LoginScreen() {
         setShowCloudConfig(true);
         return;
       }
-      Alert.alert('Lỗi đăng nhập Google', msg);
+      appAlert('Lỗi đăng nhập Google', msg);
     } finally {
       setBusy(false);
     }
@@ -129,7 +129,7 @@ export function LoginScreen() {
         onClose={() => setShowCloudConfig(false)}
         onSaved={async () => {
           await refreshCloudConfig();
-          Alert.alert(
+          appAlert(
             'Đã lưu cấu hình Cloud',
             'Bây giờ bạn có thể bấm "Đăng nhập bằng Google" để bắt đầu đồng bộ.'
           );

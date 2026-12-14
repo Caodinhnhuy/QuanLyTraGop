@@ -3,7 +3,7 @@ import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { appAlert } from '../utils/appAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CloudConfigModal } from '../components/CloudConfigModal';
 import { useAuth } from '../context/AuthContext';
@@ -39,8 +40,14 @@ export function DataSyncScreen() {
   const [showCloudModal, setShowCloudModal] = useState(false);
 
   const handleCheckOtaUpdate = async () => {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
+      return;
+    }
     if (!Updates.isEnabled) {
-      Alert.alert(
+      appAlert(
         'Chưa bật cập nhật OTA',
         'Tính năng này hoạt động trên bản .ipa đã cấu hình EAS Update (chạy npx eas update:configure trước khi build .ipa).'
       );
@@ -50,11 +57,11 @@ export function DataSyncScreen() {
       setCheckingUpdate(true);
       const check = await Updates.checkForUpdateAsync();
       if (!check.isAvailable) {
-        Alert.alert('Đang ở bản mới nhất', 'Ứng dụng chưa có bản cập nhật mới.');
+        appAlert('Đang ở bản mới nhất', 'Ứng dụng chưa có bản cập nhật mới.');
         return;
       }
       await Updates.fetchUpdateAsync();
-      Alert.alert(
+      appAlert(
         'Đã tải xong bản cập nhật mới',
         'Ứng dụng sẽ khởi động lại ngay để áp dụng giao diện & tính năng mới.',
         [
@@ -67,7 +74,7 @@ export function DataSyncScreen() {
         ]
       );
     } catch (err) {
-      Alert.alert(
+      appAlert(
         'Lỗi kiểm tra cập nhật',
         err instanceof Error ? err.message : 'Vui lòng kiểm tra kết nối mạng.'
       );
@@ -84,14 +91,14 @@ export function DataSyncScreen() {
       if (!result) return;
 
       if (result.contracts.length === 0) {
-        Alert.alert(
+        appAlert(
           'Không đọc được dữ liệu',
           `File "${result.fileName}" không có dòng hợp lệ nào (cần cột MÃ HĐ hoặc TÊN KHÁCH HÀNG).`
         );
         return;
       }
 
-      Alert.alert(
+      appAlert(
         'Xác nhận nhập Excel',
         `Đã đọc ${result.contracts.length} hồ sơ từ "${result.fileName}"${
           result.skippedRows > 0 ? ` (bỏ qua ${result.skippedRows} dòng trống)` : ''
@@ -102,7 +109,7 @@ export function DataSyncScreen() {
             text: 'Gộp (cập nhật trùng Mã HĐ)',
             onPress: async () => {
               const stats = await importContracts(result.contracts, 'merge');
-              Alert.alert(
+              appAlert(
                 'Nhập thành công',
                 `Đã thêm mới ${stats.added} hồ sơ, cập nhật ${stats.updated} hồ sơ.`
               );
@@ -113,13 +120,13 @@ export function DataSyncScreen() {
             style: 'destructive',
             onPress: async () => {
               const stats = await importContracts(result.contracts, 'replace');
-              Alert.alert('Nhập thành công', `Đã nạp ${stats.added} hồ sơ.`);
+              appAlert('Nhập thành công', `Đã nạp ${stats.added} hồ sơ.`);
             },
           },
         ]
       );
     } catch (err) {
-      Alert.alert(
+      appAlert(
         'Lỗi đọc file Excel',
         err instanceof Error ? err.message : 'Vui lòng kiểm tra lại định dạng file .xlsx/.csv.'
       );
@@ -130,14 +137,14 @@ export function DataSyncScreen() {
 
   const handleExportExcel = async () => {
     if (contracts.length === 0) {
-      Alert.alert('Chưa có dữ liệu', 'Hãy thêm ít nhất 1 hồ sơ trước khi xuất Excel.');
+      appAlert('Chưa có dữ liệu', 'Hãy thêm ít nhất 1 hồ sơ trước khi xuất Excel.');
       return;
     }
     try {
       setBusy(true);
       await exportContractsToExcel(contracts);
     } catch (err) {
-      Alert.alert(
+      appAlert(
         'Lỗi xuất Excel',
         err instanceof Error ? err.message : 'Không thể tạo file Excel.'
       );
@@ -151,7 +158,7 @@ export function DataSyncScreen() {
       setBusy(true);
       await exportSampleTemplateExcel();
     } catch (err) {
-      Alert.alert(
+      appAlert(
         'Lỗi tạo file mẫu',
         err instanceof Error ? err.message : 'Không thể tạo file mẫu.'
       );
@@ -161,7 +168,7 @@ export function DataSyncScreen() {
   };
 
   const handleWipe = () => {
-    Alert.alert(
+    appAlert(
       'Xoá toàn bộ dữ liệu?',
       'Thao tác này sẽ xoá sạch tất cả hồ sơ đang lưu trên máy. Hãy xuất Excel sao lưu trước khi xoá!',
       [
@@ -268,7 +275,7 @@ export function DataSyncScreen() {
             style={styles.rowAction}
             onPress={async () => {
               await loadSampleData();
-              Alert.alert('Đã nạp dữ liệu mẫu', 'Bạn có thể xem thử ở tab Tổng quan & Hồ sơ.');
+              appAlert('Đã nạp dữ liệu mẫu', 'Bạn có thể xem thử ở tab Tổng quan & Hồ sơ.');
             }}
           >
             <Ionicons name="sparkles-outline" size={20} color={Colors.primary} />
@@ -340,8 +347,12 @@ export function DataSyncScreen() {
             <TouchableOpacity
               style={[styles.secondaryBtn, { marginTop: 0, marginBottom: 10 }]}
               onPress={async () => {
-                await syncNow();
-                Alert.alert('Đồng bộ hoàn tất', 'Dữ liệu đã được cập nhật mới nhất.');
+                const res = await syncNow();
+                if (res.ok) {
+                  appAlert('Đồng bộ hoàn tất', 'Dữ liệu đã được lưu an toàn lên Google Cloud.');
+                } else {
+                  appAlert('Lỗi đồng bộ', res.error || 'Không thể kết nối Supabase.');
+                }
               }}
             >
               <Text style={styles.secondaryBtnText}>Đồng bộ Google Cloud ngay</Text>
@@ -370,7 +381,7 @@ export function DataSyncScreen() {
           <TouchableOpacity
             style={styles.logoutBtn}
             onPress={() => {
-              Alert.alert('Đăng xuất?', 'Bạn muốn đăng xuất khỏi tài khoản hiện tại?', [
+              appAlert('Đăng xuất?', 'Bạn muốn đăng xuất khỏi tài khoản hiện tại?', [
                 { text: 'Huỷ', style: 'cancel' },
                 { text: 'Đăng xuất', style: 'destructive', onPress: signOut },
               ]);
@@ -391,7 +402,7 @@ export function DataSyncScreen() {
         onClose={() => setShowCloudModal(false)}
         onSaved={async () => {
           await refreshCloudConfig();
-          Alert.alert('Đã lưu cấu hình Cloud');
+          appAlert('Đã lưu cấu hình Cloud');
         }}
       />
     </SafeAreaView>

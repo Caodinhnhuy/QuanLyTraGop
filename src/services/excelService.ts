@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import * as XLSX from 'xlsx';
 import { Gender, InstallmentTerm, LoanContract, ReferencePerson } from '../types/loan';
 import {
@@ -125,11 +126,20 @@ export async function pickAndParseExcelFile(
   }
 
   const asset = result.assets[0];
-  const base64 = await FileSystem.readAsStringAsync(asset.uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
+  let workbook: XLSX.WorkBook;
 
-  const workbook = XLSX.read(base64, { type: 'base64' });
+  if (Platform.OS === 'web') {
+    const fileObj = (asset as { file?: File }).file;
+    const arrayBuffer = fileObj
+      ? await fileObj.arrayBuffer()
+      : await (await fetch(asset.uri)).arrayBuffer();
+    workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+  } else {
+    const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    workbook = XLSX.read(base64, { type: 'base64' });
+  }
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
     return { contracts: [], skippedRows: 0, fileName: asset.name };
@@ -446,12 +456,19 @@ export async function exportContractsToExcel(contracts: LoanContract[]): Promise
   forceTextColumns(ws2, [0]);
   XLSX.utils.book_append_sheet(wb, ws2, SHEET_TERMS);
 
-  const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   const dateTag = getTodayVnDate().replace(/\//g, '-');
+  const fileName = `HoSoTraGop_${dateTag}.xlsx`;
+
+  if (Platform.OS === 'web') {
+    await saveAndShareWorkbookWeb(wb, fileName, 'Xuất file Excel hồ sơ trả góp');
+    return fileName;
+  }
+
+  const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   if (!FileSystem.documentDirectory) {
     throw new Error('Không tìm thấy thư mục lưu trữ trên thiết bị.');
   }
-  const fileUri = `${FileSystem.documentDirectory}HoSoTraGop_${dateTag}.xlsx`;
+  const fileUri = `${FileSystem.documentDirectory}${fileName}`;
 
   await FileSystem.writeAsStringAsync(fileUri, base64, {
     encoding: FileSystem.EncodingType.Base64,
@@ -466,6 +483,43 @@ export async function exportContractsToExcel(contracts: LoanContract[]): Promise
   }
 
   return fileUri;
+}
+
+async function saveAndShareWorkbookWeb(
+  wb: XLSX.WorkBook,
+  fileName: string,
+  title: string
+): Promise<void> {
+  const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const mime =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const blob = new Blob([bytes], { type: mime });
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], fileName, { type: mime });
+      const navWithCanShare = navigator as Navigator & {
+        canShare?: (data: ShareData) => boolean;
+      };
+      if (!navWithCanShare.canShare || navWithCanShare.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title });
+        return;
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        return;
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function exportSampleTemplateExcel(): Promise<string> {
@@ -499,11 +553,17 @@ export async function exportSampleTemplateExcel(): Promise<string> {
   forceTextColumns(ws, [1, 4, 5]);
   XLSX.utils.book_append_sheet(wb, ws, SHEET_CONTRACTS);
 
+  const fileName = 'Mau_Nhap_HoSo_TraGop.xlsx';
+  if (Platform.OS === 'web') {
+    await saveAndShareWorkbookWeb(wb, fileName, 'Tải file Excel mẫu');
+    return fileName;
+  }
+
   const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   if (!FileSystem.documentDirectory) {
     throw new Error('Không tìm thấy thư mục lưu trữ trên thiết bị.');
   }
-  const fileUri = `${FileSystem.documentDirectory}Mau_Nhap_HoSo_TraGop.xlsx`;
+  const fileUri = `${FileSystem.documentDirectory}${fileName}`;
 
   await FileSystem.writeAsStringAsync(fileUri, base64, {
     encoding: FileSystem.EncodingType.Base64,

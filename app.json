@@ -38,6 +38,18 @@
     "android": {
       "package": "com.tragop.quanlyhoso"
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png",
+      "name": "Quản Lý Trả Góp",
+      "shortName": "Trả Góp",
+      "themeColor": "#250910",
+      "backgroundColor": "#250910"
+    },
+    "experiments": {
+      "baseUrl": "/QuanLyTraGop"
+    },
     "plugins": [
       "expo-apple-authentication",
       "expo-document-picker"

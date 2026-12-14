@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React from 'react';
-import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../theme/colors';
 import { LoanContract } from '../types/loan';
+import { appAlert } from '../utils/appAlert';
 import { extractPhoneNumbers, formatVnd } from '../utils/formatters';
 import { computeContractSummary } from '../utils/installmentEngine';
 import { StatusBadge } from './StatusBadge';
@@ -28,7 +29,7 @@ export function ContractCard({
       Linking.openURL(`tel:${phones[0]}`);
       return;
     }
-    Alert.alert(
+    appAlert(
       'Chọn số điện thoại để gọi',
       contract.customerName,
       [
@@ -43,7 +44,7 @@ export function ContractCard({
 
   const handleQuickPay = () => {
     if (!summary.nextDueTerm || !onQuickPayNext) return;
-    Alert.alert(
+    appAlert(
       'Xác nhận thu tiền',
       `Đánh dấu đã đóng Kỳ ${summary.nextDueTerm.termNumber} (${formatVnd(
         summary.nextDueTerm.expectedAmount - summary.nextDueTerm.paidAmount

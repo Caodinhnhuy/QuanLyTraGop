@@ -9,6 +9,7 @@ import React, {
   useEffect,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 import {
   isValidSupabaseConfig,
   loadSupabaseConfig,
@@ -62,7 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     Promise.all([
       AsyncStorage.getItem(AUTH_STORAGE_KEY),
-      AppleAuthentication.isAvailableAsync().catch(() => false),
+      Platform.OS === 'ios'
+        ? AppleAuthentication.isAvailableAsync().catch(() => false)
+        : Promise.resolve(false),
       loadSupabaseConfig(),
     ])
       .then(async ([rawUser, isAvail, cfg]) => {
@@ -75,6 +78,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (cloudOk) {
           try {
             const client = await getSupabaseClient();
+            if (client && Platform.OS === 'web' && typeof window !== 'undefined') {
+              const params = extractAuthParamsFromUrl(window.location.href);
+              if (params.accessToken && params.refreshToken) {
+                await client.auth.setSession({
+                  access_token: params.accessToken,
+                  refresh_token: params.refreshToken,
+                });
+                window.history.replaceState({}, '', window.location.pathname);
+              } else if (params.code) {
+                await client.auth.exchangeCodeForSession(params.code);
+                window.history.replaceState({}, '', window.location.pathname);
+              }
+            }
             const sessionRes = await client?.auth.getSession();
             const supaUser = sessionRes?.data?.session?.user;
             if (supaUser) {
@@ -121,7 +137,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('CLOUD_NOT_CONFIGURED');
     }
 
-    const redirectUrl = Linking.createURL('auth/callback');
+    const redirectUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : Linking.createURL('auth/callback');
+
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -137,6 +157,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
     if (!data?.url) {
       throw new Error('Không tạo được đường dẫn đăng nhập Google.');
+    }
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.location.assign(data.url);
+      return;
     }
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);

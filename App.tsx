@@ -16,6 +16,7 @@ import { DataSyncScreen } from './src/screens/DataSyncScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { OverviewScreen } from './src/screens/OverviewScreen';
 import { Colors } from './src/theme/colors';
+import { WebAlertHost } from './src/utils/appAlert';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -136,6 +137,7 @@ export default function App() {
     <SafeAreaProvider>
       <AuthProvider>
         <RootNavigator />
+        <WebAlertHost />
       </AuthProvider>
     </SafeAreaProvider>
   );

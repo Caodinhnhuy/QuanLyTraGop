@@ -3,7 +3,6 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { appAlert } from '../utils/appAlert';
 import { SearchableSelectModal } from '../components/AddressPickerModal';
 import { DatePickerModal } from '../components/DatePickerModal';
 import { useContracts } from '../context/ContractsContext';
@@ -278,19 +278,19 @@ export function ContractFormScreen({ navigation, route }: Props) {
 
   const handleSave = async () => {
     if (!contractCode.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập Mã hợp đồng (MÃ HĐ).');
+      appAlert('Thiếu thông tin', 'Vui lòng nhập Mã hợp đồng (MÃ HĐ).');
       return;
     }
     if (!customerName.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập Tên khách hàng.');
+      appAlert('Thiếu thông tin', 'Vui lòng nhập Tên khách hàng.');
       return;
     }
     if (!parseVnDate(createdDate)) {
-      Alert.alert('Sai định dạng ngày', 'Ngày lên hồ sơ phải là DD/MM/YYYY.');
+      appAlert('Sai định dạng ngày', 'Ngày lên hồ sơ phải là DD/MM/YYYY.');
       return;
     }
     if (!parseVnDate(firstDueDate)) {
-      Alert.alert('Sai định dạng ngày', 'Ngày đóng kỳ đầu phải là DD/MM/YYYY.');
+      appAlert('Sai định dạng ngày', 'Ngày đóng kỳ đầu phải là DD/MM/YYYY.');
       return;
     }
 
@@ -437,7 +437,7 @@ export function ContractFormScreen({ navigation, route }: Props) {
               ]}
               onPress={() => {
                 if (!selectedProvince) {
-                  Alert.alert('Chọn Tỉnh trước', 'Vui lòng chọn Tỉnh/Thành phố trước khi chọn Phường/Xã mới.');
+                  appAlert('Chọn Tỉnh trước', 'Vui lòng chọn Tỉnh/Thành phố trước khi chọn Phường/Xã mới.');
                   return;
                 }
                 setShowWardModal(true);

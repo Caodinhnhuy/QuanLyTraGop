@@ -3,7 +3,6 @@ import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -21,6 +20,7 @@ import {
 } from '../config/supabaseConfig';
 import { resetSupabaseClientCache } from '../services/supabaseService';
 import { Colors } from '../theme/colors';
+import { appAlert } from '../utils/appAlert';
 
 interface CloudConfigModalProps {
   visible: boolean;
@@ -35,7 +35,10 @@ export function CloudConfigModal({
 }: CloudConfigModalProps) {
   const [url, setUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
-  const redirectUri = Linking.createURL('auth/callback');
+  const redirectUri =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : Linking.createURL('auth/callback');
 
   useEffect(() => {
     if (visible) {
@@ -49,7 +52,7 @@ export function CloudConfigModal({
   const handleSave = async () => {
     const nextCfg = { url: url.trim(), anonKey: anonKey.trim() };
     if (!isValidSupabaseConfig(nextCfg)) {
-      Alert.alert(
+      appAlert(
         'Thông tin chưa hợp lệ',
         'Project URL phải bắt đầu bằng https://... và Anon Key phải đầy đủ.'
       );
@@ -85,7 +88,7 @@ export function CloudConfigModal({
               style={styles.redirectBox}
               onPress={async () => {
                 await Clipboard.setStringAsync(redirectUri);
-                Alert.alert('Đã sao chép', redirectUri);
+                appAlert('Đã sao chép', redirectUri);
               }}
             >
               <View style={styles.redirectBody}>

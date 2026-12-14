@@ -4,7 +4,6 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { useContracts } from '../context/ContractsContext';
 import { RootStackParamList } from '../navigation/types';
 import { Colors } from '../theme/colors';
 import { InstallmentTerm } from '../types/loan';
+import { appAlert } from '../utils/appAlert';
 import {
   diffVnDays,
   extractPhoneNumbers,
@@ -51,11 +51,11 @@ export function ContractDetailScreen({ navigation, route }: Props) {
     if (!value) return;
     await Clipboard.setStringAsync(value);
     Haptics.selectionAsync().catch(() => {});
-    Alert.alert('Đã sao chép', `${label}: ${value}`);
+    appAlert('Đã sao chép', `${label}: ${value}`);
   };
 
   const handleDelete = () => {
-    Alert.alert(
+    appAlert(
       'Xoá hồ sơ?',
       `Bạn chắc chắn muốn xoá hợp đồng ${contract.contractCode} (${contract.customerName})?`,
       [

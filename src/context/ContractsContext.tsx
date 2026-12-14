@@ -31,6 +31,17 @@ import {
 import { buildDemoContracts } from '../utils/sampleData';
 import { useAuth } from './AuthContext';
 
+function extractCloudErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === 'object') {
+    const anyErr = err as { message?: unknown; code?: unknown; details?: unknown };
+    if (typeof anyErr.message === 'string' && anyErr.message) {
+      return anyErr.code ? `${anyErr.message} (${String(anyErr.code)})` : anyErr.message;
+    }
+  }
+  return fallback;
+}
+
 export type CloudSyncStatus = 'offline' | 'syncing' | 'synced' | 'error';
 
 interface ContractsContextValue {
@@ -39,7 +50,7 @@ interface ContractsContextValue {
   syncStatus: CloudSyncStatus;
   syncError: string | null;
   lastSyncedAt: string | null;
-  syncNow: () => Promise<void>;
+  syncNow: () => Promise<{ ok: boolean; error?: string }>;
   addContract: (input: ContractFormInput) => Promise<LoanContract>;
   editContract: (
     id: string,
@@ -79,10 +90,10 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
   const cloudUserId = user?.provider === 'google' ? user.id : null;
 
   const syncWithCloud = useCallback(
-    async (localList: LoanContract[]) => {
+    async (localList: LoanContract[]): Promise<{ ok: boolean; error?: string }> => {
       if (!cloudUserId) {
         setSyncStatus('offline');
-        return;
+        return { ok: false, error: 'Chưa đăng nhập tài khoản Google.' };
       }
       setSyncStatus('syncing');
       setSyncError(null);
@@ -100,11 +111,12 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
         await saveContracts(merged);
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toISOString());
+        return { ok: true };
       } catch (err) {
+        const msg = extractCloudErrorMessage(err, 'Không thể đồng bộ Google Cloud.');
         setSyncStatus('error');
-        setSyncError(
-          err instanceof Error ? err.message : 'Không thể đồng bộ Google Cloud.'
-        );
+        setSyncError(msg);
+        return { ok: false, error: msg };
       }
     },
     [cloudUserId]
@@ -134,7 +146,7 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
   }, [cloudUserId, syncWithCloud]);
 
   const syncNow = useCallback(async () => {
-    await syncWithCloud(contractsRef.current);
+    return await syncWithCloud(contractsRef.current);
   }, [syncWithCloud]);
 
   const persist = useCallback(
@@ -160,9 +172,7 @@ export function ContractsProvider({ children }: { children: React.ReactNode }) {
         })
         .catch((err) => {
           setSyncStatus('error');
-          setSyncError(
-            err instanceof Error ? err.message : 'Lỗi đồng bộ lên Cloud.'
-          );
+          setSyncError(extractCloudErrorMessage(err, 'Lỗi đồng bộ lên Cloud.'));
         });
     },
     [cloudUserId]
