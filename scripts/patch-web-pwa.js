@@ -53,6 +53,12 @@ fs.writeFileSync(
 
 // Inject iOS PWA meta tags into dist/index.html
 let html = fs.readFileSync(indexPath, 'utf8');
+if (html.includes('name="viewport"')) {
+  html = html.replace(
+    /<meta\s+name="viewport"[^>]*>/i,
+    '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />'
+  );
+}
 const pwaHeadTags = `
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -61,6 +67,15 @@ const pwaHeadTags = `
     <meta name="theme-color" content="#093B97" />
     <link rel="apple-touch-icon" href="${baseUrl}/apple-touch-icon.png" />
     <link rel="manifest" href="${baseUrl}/manifest.webmanifest" />
+    <style>
+      html, body {
+        touch-action: manipulation;
+        -webkit-text-size-adjust: 100%;
+      }
+      input, textarea, select {
+        font-size: 16px !important;
+      }
+    </style>
 `;
 
 if (!html.includes('apple-mobile-web-app-capable')) {

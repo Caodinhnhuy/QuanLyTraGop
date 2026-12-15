@@ -4,8 +4,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ContractsProvider } from './src/context/ContractsContext';
 import { MainTabParamList, RootStackParamList } from './src/navigation/types';
@@ -23,8 +23,15 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
+  const insets = useSafeAreaInsets();
+  const bottomPad =
+    Platform.OS === 'web'
+      ? Math.max(insets.bottom, 20)
+      : Math.max(insets.bottom, 8);
+
   return (
     <Tab.Navigator
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: Colors.primary,
@@ -32,14 +39,23 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: Colors.card,
           borderTopColor: Colors.cardBorder,
+          borderTopWidth: 1,
+          height: 58 + bottomPad,
+          paddingTop: 8,
+          paddingBottom: bottomPad,
           shadowColor: '#0A3D9A',
           shadowOffset: { width: 0, height: -2 },
           shadowOpacity: 0.06,
           shadowRadius: 10,
         },
+        tabBarItemStyle: {
+          justifyContent: 'center',
+          alignItems: 'center',
+        },
         tabBarLabelStyle: {
           fontWeight: '700',
           fontSize: 11,
+          marginTop: 2,
         },
         tabBarIcon: ({ color, size, focused }) => {
           let name: keyof typeof Ionicons.glyphMap = 'home-outline';

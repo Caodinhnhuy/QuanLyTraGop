@@ -24,12 +24,12 @@ import {
   formatCompactVnd,
   getTodayVnDate,
   getVnMonthYear,
-  normalizeSearchText,
 } from '../utils/formatters';
 import {
   computeContractSummary,
   sortContractsByUrgency,
 } from '../utils/installmentEngine';
+import { scoreContractMatch } from '../utils/smartSearch';
 
 type FilterKey = 'all' | 'overdue' | 'due_soon' | 'on_track' | 'completed';
 
@@ -117,25 +117,42 @@ export function ContractsScreen({ navigation, route }: Props) {
   }, [monthScopedContracts, today]);
 
   const filteredContracts = useMemo(() => {
-    const q = normalizeSearchText(searchQuery);
+    const trimmed = searchQuery.trim();
     const sorted = sortContractsByUrgency(monthScopedContracts, today);
 
-    return sorted.filter((c) => {
+    const statusFiltered = sorted.filter((c) => {
       if (activeFilter !== 'all') {
         const st = computeContractSummary(c, today).overallStatus;
         if (st !== activeFilter) return false;
       }
-
-      if (!q) return true;
-      const refsText = (c.references ?? [])
-        .map((r) => `${r.name} ${r.phone} ${r.relationship}`)
-        .join(' ');
-      const haystack = normalizeSearchText(
-        `${c.contractCode} ${c.customerName} ${c.nationalId} ${c.phone} ${c.address} ${c.productName ?? ''} ${refsText}`
-      );
-      return haystack.includes(q);
+      return true;
     });
+
+    if (!trimmed) return statusFiltered;
+
+    return statusFiltered
+      .map((c) => ({ contract: c, score: scoreContractMatch(c, trimmed) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.contract);
   }, [monthScopedContracts, activeFilter, searchQuery, today]);
+
+  const hiddenAllMatchesCount = useMemo(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return 0;
+    if (activeFilter === 'all' && selectedMonth === 'all') return 0;
+
+    const totalMatches = contracts.filter(
+      (c) => scoreContractMatch(c, trimmed) > 0
+    ).length;
+    return Math.max(0, totalMatches - filteredContracts.length);
+  }, [
+    contracts,
+    filteredContracts.length,
+    searchQuery,
+    activeFilter,
+    selectedMonth,
+  ]);
 
   const handleExportSelectedMonth = async () => {
     try {
@@ -165,21 +182,47 @@ export function ContractsScreen({ navigation, route }: Props) {
 
       {/* Search bar */}
       <View style={styles.searchWrap}>
-        <Ionicons name="search" size={18} color={Colors.textTertiary} />
+        <Ionicons name="search" size={18} color={Colors.primary} />
         <TextInput
           style={styles.searchInput}
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Tìm tên, Mã HĐ (ED...), SĐT, CCCD..."
+          placeholder="Tìm tên, Mã HĐ, 4 số SĐT, CCCD, địa chỉ..."
           placeholderTextColor={Colors.textTertiary}
-          clearButtonMode="while-editing"
+          autoCorrect={false}
+          returnKeyType="search"
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+          <TouchableOpacity
+            onPress={() => setSearchQuery('')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close-circle" size={19} color={Colors.textTertiary} />
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Realtime search status bar */}
+      {searchQuery.trim().length > 0 && (
+        <View style={styles.searchResultBar}>
+          <Text style={styles.searchResultText}>
+            Tìm thấy <Text style={styles.searchResultBold}>{filteredContracts.length}</Text> kết quả
+          </Text>
+          {hiddenAllMatchesCount > 0 && (
+            <TouchableOpacity
+              style={styles.expandSearchBtn}
+              onPress={() => {
+                setSelectedMonth('all');
+                setActiveFilter('all');
+              }}
+            >
+              <Text style={styles.expandSearchText}>
+                +{hiddenAllMatchesCount} ngoài bộ lọc (Xem tất cả)
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* Month filter pills */}
       {monthOptions.length > 0 && (
@@ -283,10 +326,12 @@ export function ContractsScreen({ navigation, route }: Props) {
       <FlatList
         data={filteredContracts}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <ContractCard
             contract={item}
+            searchQuery={searchQuery}
             onPress={() =>
               navigation.navigate('ContractDetail', { contractId: item.id })
             }
@@ -297,6 +342,19 @@ export function ContractsScreen({ navigation, route }: Props) {
           <View style={styles.emptyBox}>
             <Ionicons name="search-outline" size={38} color={Colors.textTertiary} />
             <Text style={styles.emptyText}>Không tìm thấy hồ sơ phù hợp</Text>
+            {hiddenAllMatchesCount > 0 && (
+              <TouchableOpacity
+                style={styles.emptyResetBtn}
+                onPress={() => {
+                  setSelectedMonth('all');
+                  setActiveFilter('all');
+                }}
+              >
+                <Text style={styles.emptyResetText}>
+                  Có {hiddenAllMatchesCount} kết quả ở tháng/trạng thái khác — Bấm để xem
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         }
       />
@@ -344,8 +402,35 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     color: Colors.textPrimary,
+  },
+  searchResultBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginTop: 8,
+    gap: 8,
+  },
+  searchResultText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  searchResultBold: {
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  expandSearchBtn: {
+    backgroundColor: Colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  expandSearchText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   filterContainer: {
     marginTop: 8,
@@ -453,5 +538,17 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 15,
     color: Colors.textSecondary,
+  },
+  emptyResetBtn: {
+    marginTop: 6,
+    backgroundColor: Colors.primarySoft,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  emptyResetText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });

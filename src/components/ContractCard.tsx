@@ -7,18 +7,22 @@ import { LoanContract } from '../types/loan';
 import { appAlert } from '../utils/appAlert';
 import { extractPhoneNumbers, formatVnd } from '../utils/formatters';
 import { computeContractSummary } from '../utils/installmentEngine';
+import { normalizeSearchText } from '../utils/formatters';
+import { HighlightedText } from './HighlightedText';
 import { StatusBadge } from './StatusBadge';
 
 interface ContractCardProps {
   contract: LoanContract;
   onPress: () => void;
   onQuickPayNext?: () => void;
+  searchQuery?: string;
 }
 
 export function ContractCard({
   contract,
   onPress,
   onQuickPayNext,
+  searchQuery,
 }: ContractCardProps) {
   const summary = computeContractSummary(contract);
   const phones = extractPhoneNumbers(contract.phone);
@@ -81,7 +85,11 @@ export function ContractCard({
     >
       <View style={styles.topRow}>
         <View style={styles.codePill}>
-          <Text style={styles.codeText}>{contract.contractCode}</Text>
+          <HighlightedText
+            text={contract.contractCode}
+            query={searchQuery}
+            style={styles.codeText}
+          />
         </View>
         <StatusBadge
           status={summary.overallStatus}
@@ -91,16 +99,58 @@ export function ContractCard({
 
       <View style={styles.customerRow}>
         <View style={styles.customerMeta}>
-          <Text style={styles.customerName} numberOfLines={1}>
-            {contract.customerName}
-          </Text>
+          <HighlightedText
+            text={contract.customerName}
+            query={searchQuery}
+            style={styles.customerName}
+            numberOfLines={1}
+          />
           <View style={styles.subInfoRow}>
             <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
-            <Text style={styles.subInfo} numberOfLines={1}>
-              {contract.gender} • Hồ sơ {contract.createdDate}
-              {contract.nationalId ? ` • CCCD ${contract.nationalId}` : ''}
-            </Text>
+            <HighlightedText
+              text={`${contract.gender} • Hồ sơ ${contract.createdDate}${
+                contract.nationalId ? ` • CCCD ${contract.nationalId}` : ''
+              }`}
+              query={searchQuery}
+              style={styles.subInfo}
+              numberOfLines={1}
+            />
           </View>
+          {(() => {
+            const q = normalizeSearchText(searchQuery ?? '');
+            if (!q) return null;
+            const tokens = q.split(/\s+/).filter(Boolean);
+            const extraLines: string[] = [];
+            const phoneNorm = normalizeSearchText(contract.phone);
+            const addrNorm = normalizeSearchText(contract.address);
+            const prodNorm = normalizeSearchText(contract.productName ?? '');
+            const refText = (contract.references ?? [])
+              .map((r) => `${r.name} (${r.phone})`)
+              .join(', ');
+            const refNorm = normalizeSearchText(refText);
+
+            if (contract.phone && tokens.some((t) => phoneNorm.includes(t))) {
+              extraLines.push(`SĐT: ${contract.phone}`);
+            }
+            if (contract.productName && tokens.some((t) => prodNorm.includes(t))) {
+              extraLines.push(`SP: ${contract.productName}`);
+            }
+            if (contract.address && tokens.some((t) => addrNorm.includes(t))) {
+              extraLines.push(`Đ/c: ${contract.address}`);
+            }
+            if (refText && tokens.some((t) => refNorm.includes(t))) {
+              extraLines.push(`Tham chiếu: ${refText}`);
+            }
+            if (extraLines.length === 0) return null;
+            return (
+              <HighlightedText
+                text={extraLines.join(' • ')}
+                query={searchQuery}
+                style={styles.matchHintText}
+                numberOfLines={2}
+              />
+            );
+          })()}
         </View>
         {phones.length > 0 && (
           <TouchableOpacity
@@ -223,6 +273,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
     flex: 1,
+  },
+  matchHintText: {
+    fontSize: 12,
+    color: Colors.primaryDark,
+    marginTop: 4,
+    fontWeight: '500',
   },
   callBtn: {
     width: 38,

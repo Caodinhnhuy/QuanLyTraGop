@@ -978,7 +978,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    fontSize: 15,
+    fontSize: 16,
     color: Colors.textPrimary,
   },
   pickerField: {
