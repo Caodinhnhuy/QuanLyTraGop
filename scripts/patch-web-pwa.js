@@ -27,8 +27,8 @@ const manifest = {
   scope: `${baseUrl}/`,
   display: 'standalone',
   orientation: 'portrait',
-  background_color: '#250910',
-  theme_color: '#250910',
+  background_color: '#EEF4FC',
+  theme_color: '#093B97',
   icons: [
     {
       src: `${baseUrl}/apple-touch-icon.png`,
@@ -58,7 +58,7 @@ const pwaHeadTags = `
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Quản Lý Trả Góp" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#250910" />
+    <meta name="theme-color" content="#093B97" />
     <link rel="apple-touch-icon" href="${baseUrl}/apple-touch-icon.png" />
     <link rel="manifest" href="${baseUrl}/manifest.webmanifest" />
 `;

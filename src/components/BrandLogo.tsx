@@ -1,25 +1,42 @@
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { Colors } from '../theme/colors';
 
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
   centered?: boolean;
+  variant?: 'light' | 'dark';
 }
 
 const DIMENSIONS = {
-  sm: { width: 126, height: 32 },
-  md: { width: 150, height: 39 },
+  sm: { width: 132, height: 34 },
+  md: { width: 156, height: 40 },
   lg: { width: 210, height: 54 },
 };
 
-export function BrandLogo({ size = 'sm', centered = false }: BrandLogoProps) {
+export function BrandLogo({
+  size = 'sm',
+  centered = false,
+  variant = 'light',
+}: BrandLogoProps) {
   const dim = DIMENSIONS[size];
+
+  if (variant === 'light') {
+    return (
+      <View style={[styles.lightWrap, centered && { alignSelf: 'center' }]}>
+        <Image
+          source={require('../../assets/company_logo_light.png')}
+          style={{ width: dim.width, height: dim.height }}
+          resizeMode="contain"
+        />
+      </View>
+    );
+  }
+
   return (
     <View
       style={[
-        styles.badge,
-        size === 'lg' && styles.badgeLg,
+        styles.darkBadge,
+        size === 'lg' && styles.darkBadgeLg,
         centered && { alignSelf: 'center' },
       ]}
     >
@@ -33,21 +50,19 @@ export function BrandLogo({ size = 'sm', centered = false }: BrandLogoProps) {
 }
 
 const styles = StyleSheet.create({
-  badge: {
-    backgroundColor: '#141416',
-    borderRadius: 11,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: Colors.goldAccent,
-    shadowColor: '#250910',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 3,
+  lightWrap: {
     alignSelf: 'flex-start',
   },
-  badgeLg: {
+  darkBadge: {
+    backgroundColor: '#141416',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    alignSelf: 'flex-start',
+  },
+  darkBadgeLg: {
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 10,

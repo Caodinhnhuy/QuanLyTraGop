@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -22,6 +22,7 @@ import {
   pickAndParseExcelFile,
 } from '../services/excelService';
 import { Colors } from '../theme/colors';
+import { compareVnMonthYearDesc, getVnMonthYear } from '../utils/formatters';
 
 export function DataSyncScreen() {
   const { user, signOut, refreshCloudConfig } = useAuth();
@@ -37,7 +38,35 @@ export function DataSyncScreen() {
   const [busy, setBusy] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [defaultTerms, setDefaultTerms] = useState('12');
+  const [exportMonth, setExportMonth] = useState<string>('all');
   const [showCloudModal, setShowCloudModal] = useState(false);
+
+  const exportMonthOptions = useMemo(() => {
+    const countsByMonth = new Map<string, number>();
+    for (const c of contracts) {
+      const m = getVnMonthYear(c.createdDate);
+      if (m) {
+        countsByMonth.set(m, (countsByMonth.get(m) ?? 0) + 1);
+      }
+    }
+    return Array.from(countsByMonth.entries())
+      .sort(([a], [b]) => compareVnMonthYearDesc(a, b))
+      .map(([month, count]) => ({ month, count }));
+  }, [contracts]);
+
+  useEffect(() => {
+    if (
+      exportMonth !== 'all' &&
+      !exportMonthOptions.some((opt) => opt.month === exportMonth)
+    ) {
+      setExportMonth('all');
+    }
+  }, [exportMonthOptions, exportMonth]);
+
+  const exportCount = useMemo(() => {
+    if (exportMonth === 'all') return contracts.length;
+    return exportMonthOptions.find((o) => o.month === exportMonth)?.count ?? 0;
+  }, [contracts.length, exportMonth, exportMonthOptions]);
 
   const handleCheckOtaUpdate = async () => {
     if (Platform.OS === 'web') {
@@ -142,7 +171,10 @@ export function DataSyncScreen() {
     }
     try {
       setBusy(true);
-      await exportContractsToExcel(contracts);
+      await exportContractsToExcel(
+        contracts,
+        exportMonth === 'all' ? undefined : exportMonth
+      );
     } catch (err) {
       appAlert(
         'Lỗi xuất Excel',
@@ -248,6 +280,56 @@ export function DataSyncScreen() {
             </View>
           </View>
 
+          {exportMonthOptions.length > 0 && (
+            <View style={styles.monthSelectorWrap}>
+              <Text style={styles.inputLabel}>Chọn tháng muốn xuất:</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.monthChipRow}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.monthChip,
+                    exportMonth === 'all' && styles.monthChipActive,
+                  ]}
+                  onPress={() => setExportMonth('all')}
+                >
+                  <Text
+                    style={[
+                      styles.monthChipText,
+                      exportMonth === 'all' && styles.monthChipTextActive,
+                    ]}
+                  >
+                    Tất cả ({contracts.length})
+                  </Text>
+                </TouchableOpacity>
+                {exportMonthOptions.map((opt) => {
+                  const active = exportMonth === opt.month;
+                  return (
+                    <TouchableOpacity
+                      key={opt.month}
+                      style={[
+                        styles.monthChip,
+                        active && styles.monthChipActive,
+                      ]}
+                      onPress={() => setExportMonth(opt.month)}
+                    >
+                      <Text
+                        style={[
+                          styles.monthChipText,
+                          active && styles.monthChipTextActive,
+                        ]}
+                      >
+                        Th {opt.month} ({opt.count})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           <TouchableOpacity
             style={[styles.primaryBtn, { backgroundColor: Colors.success }]}
             onPress={handleExportExcel}
@@ -255,7 +337,9 @@ export function DataSyncScreen() {
           >
             <Ionicons name="download-outline" size={18} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>
-              Xuất {contracts.length} hồ sơ ra Excel
+              {exportMonth === 'all'
+                ? `Xuất tất cả ${exportCount} hồ sơ ra Excel`
+                : `Xuất ${exportCount} hồ sơ (Tháng ${exportMonth}) ra Excel`}
             </Text>
           </TouchableOpacity>
 
@@ -482,6 +566,33 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textSecondary,
     marginBottom: 6,
+  },
+  monthSelectorWrap: {
+    marginBottom: 12,
+  },
+  monthChipRow: {
+    gap: 8,
+  },
+  monthChip: {
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  monthChipActive: {
+    backgroundColor: Colors.successSoft,
+    borderColor: Colors.success,
+  },
+  monthChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  monthChipTextActive: {
+    color: Colors.success,
+    fontWeight: '700',
   },
   input: {
     backgroundColor: Colors.background,

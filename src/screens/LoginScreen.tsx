@@ -51,7 +51,9 @@ export function LoginScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.topDecor}>
-        <BrandLogo size="lg" centered />
+        <View style={styles.logoPill}>
+          <BrandLogo size="lg" centered variant="light" />
+        </View>
         <Text style={styles.heroHeading}>Quản Lý Hồ Sơ Trả Góp</Text>
         <Text style={styles.heroSub}>
           Đăng nhập Google để tự động lưu hồ sơ lên Cloud — xoá app cài lại dữ liệu
@@ -150,6 +152,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 32,
   },
+  logoPill: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 4,
+  },
   heroHeading: {
     color: '#FFFFFF',
     fontSize: 24,
@@ -158,7 +171,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   heroSub: {
-    color: '#DFC5CA',
+    color: '#CFE0FF',
     fontSize: 14,
     textAlign: 'center',
     marginTop: 8,

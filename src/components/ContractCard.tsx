@@ -76,7 +76,7 @@ export function ContractCard({
   return (
     <TouchableOpacity
       style={styles.card}
-      activeOpacity={0.78}
+      activeOpacity={0.8}
       onPress={onPress}
     >
       <View style={styles.topRow}>
@@ -94,10 +94,13 @@ export function ContractCard({
           <Text style={styles.customerName} numberOfLines={1}>
             {contract.customerName}
           </Text>
-          <Text style={styles.subInfo} numberOfLines={1}>
-            {contract.gender} • Hồ sơ {contract.createdDate}
-            {contract.nationalId ? ` • CCCD ${contract.nationalId}` : ''}
-          </Text>
+          <View style={styles.subInfoRow}>
+            <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
+            <Text style={styles.subInfo} numberOfLines={1}>
+              {contract.gender} • Hồ sơ {contract.createdDate}
+              {contract.nationalId ? ` • CCCD ${contract.nationalId}` : ''}
+            </Text>
+          </View>
         </View>
         {phones.length > 0 && (
           <TouchableOpacity
@@ -105,7 +108,7 @@ export function ContractCard({
             onPress={handleCall}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="call" size={16} color={Colors.primary} />
+            <Ionicons name="call" size={17} color={Colors.primary} />
           </TouchableOpacity>
         )}
       </View>
@@ -128,7 +131,7 @@ export function ContractCard({
       </View>
 
       <View style={styles.footerRow}>
-        <View>
+        <View style={styles.footerAmounts}>
           <Text style={styles.amountLabel}>
             {summary.totalExpected === 0
               ? 'Chưa nhập số tiền góp'
@@ -152,7 +155,7 @@ export function ContractCard({
             style={styles.quickPayBtn}
             onPress={handleQuickPay}
           >
-            <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+            <Ionicons name="checkmark-circle" size={15} color="#FFFFFF" />
             <Text style={styles.quickPayText}>Thu kỳ {summary.nextDueTerm.termNumber}</Text>
           </TouchableOpacity>
         )}
@@ -165,13 +168,13 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderRadius: 18,
-    padding: 16,
+    padding: 15,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
-    shadowColor: '#250910',
+    shadowColor: '#0A3D9A',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
   },
@@ -184,7 +187,7 @@ const styles = StyleSheet.create({
   codePill: {
     backgroundColor: Colors.primarySoft,
     borderWidth: 1,
-    borderColor: '#F4CDD4',
+    borderColor: '#CBE0FF',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
@@ -192,14 +195,14 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 12,
     fontWeight: '800',
-    color: Colors.primaryDark,
-    letterSpacing: 0.4,
+    color: Colors.primary,
+    letterSpacing: 0.3,
   },
   customerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   customerMeta: {
     flex: 1,
@@ -207,19 +210,27 @@ const styles = StyleSheet.create({
   },
   customerName: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
-    marginBottom: 2,
+    marginBottom: 3,
+  },
+  subInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   subInfo: {
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.textSecondary,
+    flex: 1,
   },
   callBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: '#CBE0FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -227,7 +238,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   progressTrack: {
     flex: 1,
@@ -242,7 +253,7 @@ const styles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.textSecondary,
   },
   footerRow: {
@@ -254,9 +265,12 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     gap: 8,
   },
+  footerAmounts: {
+    flex: 1,
+  },
   amountLabel: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
   },
   nextDueText: {
@@ -269,13 +283,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     backgroundColor: Colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 999,
   },
   quickPayText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

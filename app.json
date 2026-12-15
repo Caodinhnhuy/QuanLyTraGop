@@ -19,7 +19,7 @@
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#250910"
+      "backgroundColor": "#093B97"
     },
     "newArchEnabled": true,
     "ios": {
@@ -44,8 +44,8 @@
       "favicon": "./assets/icon.png",
       "name": "Quản Lý Trả Góp",
       "shortName": "Trả Góp",
-      "themeColor": "#250910",
-      "backgroundColor": "#250910"
+      "themeColor": "#093B97",
+      "backgroundColor": "#EEF4FC"
     },
     "experiments": {
       "baseUrl": "/QuanLyTraGop"

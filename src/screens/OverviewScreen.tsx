@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
 import { ContractCard } from '../components/ContractCard';
+import { useAuth } from '../context/AuthContext';
 import { useContracts } from '../context/ContractsContext';
 import { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { Colors } from '../theme/colors';
@@ -29,8 +30,19 @@ type Props = CompositeScreenProps<
 >;
 
 export function OverviewScreen({ navigation }: Props) {
+  const { user } = useAuth();
   const { contracts, loading, payNextTerm, loadSampleData } = useContracts();
   const today = getTodayVnDate();
+
+  const greetingName = useMemo(() => {
+    const raw = user?.fullName?.trim();
+    if (!raw || raw === 'Nhân viên kinh doanh') return 'bạn';
+    const parts = raw.split(/\s+/);
+    if (parts.length >= 2) {
+      return parts.slice(-2).join(' ');
+    }
+    return raw;
+  }, [user?.fullName]);
 
   const stats = useMemo(() => {
     let totalExpected = 0;
@@ -83,65 +95,143 @@ export function OverviewScreen({ navigation }: Props) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Top Brand + Bell + Profile */}
         <View style={styles.header}>
-          <BrandLogo />
+          <BrandLogo variant="light" />
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={styles.bellBtn}
+              onPress={() =>
+                navigation.navigate('Contracts', {
+                  initialFilter:
+                    stats.overdueContracts > 0 ? 'overdue' : 'due_soon',
+                })
+              }
+            >
+              <Ionicons name="notifications" size={21} color={Colors.textPrimary} />
+              {stats.urgentList.length > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>
+                    {stats.urgentList.length > 99 ? '99+' : stats.urgentList.length}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.avatarBtn}
+              onPress={() => navigation.navigate('DataSync')}
+            >
+              <Ionicons name="person" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Greeting Banner */}
+        <View style={styles.greetingBanner}>
+          <View style={styles.greetingIconCircle}>
+            <Ionicons name="megaphone" size={16} color={Colors.primary} />
+          </View>
+          <View style={styles.greetingBody}>
+            <Text style={styles.greetingTitle}>Xin chào, {greetingName}!</Text>
+            <Text style={styles.greetingSub}>
+              Chúc bạn một ngày làm việc hiệu quả!
+            </Text>
+          </View>
           <TouchableOpacity
-            style={styles.addBtn}
+            style={styles.headerAddPill}
             onPress={() => navigation.navigate('ContractForm')}
           >
-            <Ionicons name="add" size={20} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>Hồ sơ mới</Text>
+            <Ionicons name="add" size={17} color="#FFFFFF" />
+            <Text style={styles.headerAddText}>Hồ sơ mới</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Luxury Crimson Hero Card */}
+        {/* Royal Blue Hero Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
-            <View style={styles.heroTitleBlock}>
+            <View style={styles.heroDateRow}>
+              <Ionicons name="calendar" size={14} color={Colors.goldAccent} />
               <Text style={styles.heroDate}>Hôm nay • {today}</Text>
-              <Text style={styles.heroLabel}>Tổng còn phải thu</Text>
-              <Text style={styles.heroAmount}>{formatVnd(stats.remainingAmount)}</Text>
             </View>
-            <View style={styles.heroBadge}>
-              <Text style={styles.heroBadgeText}>{stats.totalContracts} hồ sơ</Text>
+            <TouchableOpacity
+              style={styles.heroBadge}
+              onPress={() =>
+                navigation.navigate('Contracts', { initialFilter: 'all' })
+              }
+            >
+              <Text style={styles.heroBadgeText}>
+                {stats.totalContracts} hồ sơ ›
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.heroMainRow}>
+            <View style={styles.heroTitleBlock}>
+              <Text style={styles.heroLabel}>Tổng còn phải thu</Text>
+              <Text style={styles.heroAmount}>
+                {formatVnd(stats.remainingAmount)}
+              </Text>
+            </View>
+            <View style={styles.moneyBagArt}>
+              <Ionicons name="wallet" size={32} color="#FDE047" />
             </View>
           </View>
 
           <View style={styles.heroMetricsRow}>
             <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>Đã thu</Text>
-              <Text style={styles.heroMetricValue}>
-                {formatCompactVnd(stats.totalPaid)}
-              </Text>
+              <View style={[styles.metricMiniIcon, { backgroundColor: '#22C55E' }]}>
+                <Ionicons name="checkmark" size={13} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text style={styles.heroMetricLabel}>Đã thu</Text>
+                <Text style={styles.heroMetricValue}>
+                  {formatCompactVnd(stats.totalPaid)}
+                </Text>
+              </View>
             </View>
+
             <View style={styles.heroDivider} />
+
             <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>Tổng gói góp</Text>
-              <Text style={styles.heroMetricValue}>
-                {formatCompactVnd(stats.totalExpected)}
-              </Text>
+              <View style={[styles.metricMiniIcon, { backgroundColor: '#EFF6FF' }]}>
+                <Ionicons name="document-text" size={13} color={Colors.primary} />
+              </View>
+              <View>
+                <Text style={styles.heroMetricLabel}>Tổng gói góp</Text>
+                <Text style={styles.heroMetricValue}>
+                  {formatCompactVnd(stats.totalExpected)}
+                </Text>
+              </View>
             </View>
+
             <View style={styles.heroDivider} />
+
             <View style={styles.heroMetricItem}>
-              <Text style={styles.heroMetricLabel}>Đã tất toán</Text>
-              <Text style={[styles.heroMetricValue, { color: Colors.goldAccent }]}>
-                {stats.completedContracts} HĐ
-              </Text>
+              <View style={[styles.metricMiniIcon, { backgroundColor: 'rgba(250,204,21,0.22)' }]}>
+                <Ionicons name="flag" size={13} color={Colors.goldAccent} />
+              </View>
+              <View>
+                <Text style={styles.heroMetricLabel}>Đã tất toán</Text>
+                <Text style={[styles.heroMetricValue, { color: Colors.goldAccent }]}>
+                  {stats.completedContracts} HĐ
+                </Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* Alert Cards */}
+        {/* Soft-Tinted Dual KPI Cards */}
         <View style={styles.kpiGrid}>
           <TouchableOpacity
-            style={styles.kpiCard}
+            style={[styles.kpiCard, styles.kpiCardDanger]}
             onPress={() =>
               navigation.navigate('Contracts', { initialFilter: 'overdue' })
             }
           >
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconCircle, { backgroundColor: Colors.dangerSoft }]}>
-                <Ionicons name="alert-circle" size={18} color={Colors.danger} />
+              <View style={[styles.kpiIconCircle, { backgroundColor: Colors.danger }]}>
+                <Ionicons name="alert" size={17} color="#FFFFFF" />
               </View>
               <Text style={[styles.kpiCount, { color: Colors.danger }]}>
                 {stats.overdueContracts}
@@ -151,24 +241,34 @@ export function OverviewScreen({ navigation }: Props) {
             <Text style={styles.kpiSub}>
               Nợ quá hạn: {formatCompactVnd(stats.overdueAmount)}
             </Text>
+            <View style={[styles.kpiActionPill, { borderColor: '#F6B8C5' }]}>
+              <Text style={[styles.kpiActionText, { color: '#B91C1C' }]}>
+                Xem chi tiết ›
+              </Text>
+            </View>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.kpiCard}
+            style={[styles.kpiCard, styles.kpiCardWarning]}
             onPress={() =>
               navigation.navigate('Contracts', { initialFilter: 'due_soon' })
             }
           >
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconCircle, { backgroundColor: Colors.warningSoft }]}>
-                <Ionicons name="time" size={18} color={Colors.warning} />
+              <View style={[styles.kpiIconCircle, { backgroundColor: Colors.warning }]}>
+                <Ionicons name="time" size={17} color="#FFFFFF" />
               </View>
-              <Text style={[styles.kpiCount, { color: '#B45309' }]}>
+              <Text style={[styles.kpiCount, { color: Colors.warning }]}>
                 {stats.dueSoonContracts}
               </Text>
             </View>
             <Text style={styles.kpiTitle}>Sắp đến hạn</Text>
             <Text style={styles.kpiSub}>Trong 5 ngày tới</Text>
+            <View style={[styles.kpiActionPill, { borderColor: '#F5CE93' }]}>
+              <Text style={[styles.kpiActionText, { color: '#B45309' }]}>
+                Xem danh sách ›
+              </Text>
+            </View>
           </TouchableOpacity>
         </View>
 
@@ -201,11 +301,16 @@ export function OverviewScreen({ navigation }: Props) {
         ) : (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                Cần thu gấp ({stats.urgentList.length})
-              </Text>
+              <View style={styles.sectionTitleRow}>
+                <Ionicons name="people" size={18} color={Colors.primary} />
+                <Text style={styles.sectionTitle}>
+                  Danh sách hồ sơ cần xử lý ({stats.urgentList.length})
+                </Text>
+              </View>
               <TouchableOpacity
-                onPress={() => navigation.navigate('Contracts', { initialFilter: 'all' })}
+                onPress={() =>
+                  navigation.navigate('Contracts', { initialFilter: 'all' })
+                }
               >
                 <Text style={styles.seeAllText}>Xem tất cả →</Text>
               </TouchableOpacity>
@@ -256,25 +361,97 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  addBtn: {
+  headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.24,
-    shadowRadius: 6,
-    elevation: 3,
+    gap: 10,
   },
-  addBtnText: {
+  bellBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  bellBadgeText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  greetingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    gap: 10,
+  },
+  greetingIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  greetingBody: {
+    flex: 1,
+  },
+  greetingTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  greetingSub: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 1,
+  },
+  headerAddPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  headerAddText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '700',
   },
   heroCard: {
@@ -283,99 +460,129 @@ const styles = StyleSheet.create({
     padding: 18,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#4B1522',
+    borderColor: '#1E5BC6',
     shadowColor: Colors.primaryHero,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
     elevation: 5,
   },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 18,
+    alignItems: 'center',
+    marginBottom: 10,
   },
-  heroTitleBlock: {
-    flex: 1,
-    paddingRight: 8,
+  heroDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   heroDate: {
     color: Colors.goldAccent,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  heroLabel: {
-    color: '#E7CFD4',
     fontSize: 13,
-    fontWeight: '600',
-  },
-  heroAmount: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '800',
-    marginTop: 4,
+    fontWeight: '700',
   },
   heroBadge: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(217, 167, 74, 0.55)',
+    borderColor: 'rgba(255,255,255,0.28)',
   },
   heroBadgeText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
+  heroMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  heroTitleBlock: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  heroLabel: {
+    color: '#CFE0FF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  heroAmount: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '900',
+    marginTop: 4,
+  },
+  moneyBagArt: {
+    width: 58,
+    height: 58,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(250,204,21,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroMetricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.11)',
     borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.14)',
   },
   heroMetricItem: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  metricMiniIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroMetricLabel: {
-    color: '#DFC5CA',
-    fontSize: 12,
-    marginBottom: 3,
+    color: '#CFE0FF',
+    fontSize: 11,
   },
   heroMetricValue: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   heroDivider: {
     width: 1,
-    height: 28,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    height: 26,
+    backgroundColor: 'rgba(255,255,255,0.18)',
   },
   kpiGrid: {
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 20,
+    marginBottom: 18,
   },
   kpiCard: {
     flex: 1,
-    backgroundColor: Colors.card,
     borderRadius: 18,
     padding: 14,
     borderWidth: 1,
-    borderColor: Colors.cardBorder,
-    shadowColor: '#250910',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
+  },
+  kpiCardDanger: {
+    backgroundColor: '#FFF1F4',
+    borderColor: '#FAD1DB',
+  },
+  kpiCardWarning: {
+    backgroundColor: '#FFF7EA',
+    borderColor: '#FCE0B6',
   },
   kpiHeader: {
     flexDirection: 'row',
@@ -384,28 +591,41 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   kpiIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   kpiCount: {
     fontSize: 24,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   kpiTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.textPrimary,
   },
   kpiSub: {
     fontSize: 12,
     color: Colors.textSecondary,
     marginTop: 2,
+    marginBottom: 10,
+  },
+  kpiActionPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  kpiActionText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   section: {
-    marginTop: 4,
+    marginTop: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -413,13 +633,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
   seeAllText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.primary,
   },

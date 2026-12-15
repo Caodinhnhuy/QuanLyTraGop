@@ -196,3 +196,21 @@ export function normalizeSearchText(text: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
 }
+
+/**
+ * Extracts "MM/YYYY" from a Vietnamese date string "DD/MM/YYYY".
+ */
+export function getVnMonthYear(vnDateStr: string): string | null {
+  const parts = parseVnDate(vnDateStr);
+  if (!parts) return null;
+  return `${pad2(parts.month)}/${parts.year}`;
+}
+
+export function compareVnMonthYearDesc(a: string, b: string): number {
+  const [ma, ya] = a.split('/').map((n) => parseInt(n, 10));
+  const [mb, yb] = b.split('/').map((n) => parseInt(n, 10));
+  if (!Number.isFinite(ma) || !Number.isFinite(ya) || !Number.isFinite(mb) || !Number.isFinite(yb)) {
+    return b.localeCompare(a);
+  }
+  return yb * 100 + mb - (ya * 100 + ma);
+}

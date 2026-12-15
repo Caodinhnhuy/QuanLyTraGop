@@ -9,25 +9,25 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, overdueCount = 0 }: StatusBadgeProps) {
-  let bg = Colors.goldSoft;
-  let fg = '#8B6215';
-  let border = '#F0DCAA';
+  let bg = Colors.primarySoft;
+  let fg = Colors.primary;
+  let border = '#C9DDFD';
   let label = 'Đang góp';
 
   if (status === 'completed') {
     bg = Colors.successSoft;
     fg = Colors.success;
-    border = '#BCE8CC';
+    border = '#BBE8CB';
     label = 'Đã tất toán';
   } else if (status === 'overdue') {
     bg = Colors.dangerSoft;
     fg = Colors.danger;
-    border = '#F9C6C6';
+    border = '#FACCD6';
     label = overdueCount > 0 ? `Quá hạn ${overdueCount} kỳ` : 'Quá hạn';
   } else if (status === 'due_soon') {
     bg = Colors.warningSoft;
-    fg = '#B45309';
-    border = '#F8D8A8';
+    fg = Colors.warning;
+    border = '#F9DEB3';
     label = 'Sắp đến hạn';
   }
 

@@ -8,6 +8,7 @@ import {
   addMonthsClamped,
   excelSerialToVnDate,
   getTodayVnDate,
+  getVnMonthYear,
   normalizeSearchText,
   parseCurrencyDigits,
   parseDecimalPercent,
@@ -359,8 +360,24 @@ export async function pickAndParseExcelFile(
   };
 }
 
-export async function exportContractsToExcel(contracts: LoanContract[]): Promise<string> {
-  const contractRows = contracts.map((c) => {
+export async function exportContractsToExcel(
+  contracts: LoanContract[],
+  monthFilter?: string
+): Promise<string> {
+  const targetContracts =
+    monthFilter && monthFilter !== 'all'
+      ? contracts.filter((c) => getVnMonthYear(c.createdDate) === monthFilter)
+      : contracts;
+
+  if (targetContracts.length === 0) {
+    throw new Error(
+      monthFilter && monthFilter !== 'all'
+        ? `Không có hồ sơ nào lên trong tháng ${monthFilter}.`
+        : 'Không có hồ sơ nào để xuất.'
+    );
+  }
+
+  const contractRows = targetContracts.map((c) => {
     const s = computeContractSummary(c);
     return {
       'NGÀY LÊN HỒ SƠ': c.createdDate,
@@ -397,7 +414,7 @@ export async function exportContractsToExcel(contracts: LoanContract[]): Promise
   });
 
   const termRows: Record<string, string | number>[] = [];
-  for (const c of contracts) {
+  for (const c of targetContracts) {
     for (const t of c.installments) {
       const termStatusText =
         t.status === 'paid'
@@ -457,7 +474,11 @@ export async function exportContractsToExcel(contracts: LoanContract[]): Promise
   XLSX.utils.book_append_sheet(wb, ws2, SHEET_TERMS);
 
   const dateTag = getTodayVnDate().replace(/\//g, '-');
-  const fileName = `HoSoTraGop_${dateTag}.xlsx`;
+  const monthTag =
+    monthFilter && monthFilter !== 'all'
+      ? `Thang_${monthFilter.replace('/', '-')}`
+      : dateTag;
+  const fileName = `HoSoTraGop_${monthTag}.xlsx`;
 
   if (Platform.OS === 'web') {
     await saveAndShareWorkbookWeb(wb, fileName, 'Xuất file Excel hồ sơ trả góp');

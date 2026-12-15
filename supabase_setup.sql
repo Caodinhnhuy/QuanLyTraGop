@@ -9,12 +9,16 @@ create table if not exists public.loan_contracts (
   primary key (user_id, id)
 );
 
+grant usage on schema public to anon, authenticated;
+grant all on table public.loan_contracts to authenticated;
+
 alter table public.loan_contracts enable row level security;
 
 drop policy if exists "Users manage own contracts" on public.loan_contracts;
 create policy "Users manage own contracts"
   on public.loan_contracts
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 

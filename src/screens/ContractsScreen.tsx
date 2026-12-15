@@ -16,8 +16,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ContractCard } from '../components/ContractCard';
 import { useContracts } from '../context/ContractsContext';
 import { MainTabParamList, RootStackParamList } from '../navigation/types';
+import { exportContractsToExcel } from '../services/excelService';
 import { Colors } from '../theme/colors';
-import { getTodayVnDate, normalizeSearchText } from '../utils/formatters';
+import { appAlert } from '../utils/appAlert';
+import {
+  compareVnMonthYearDesc,
+  formatCompactVnd,
+  getTodayVnDate,
+  getVnMonthYear,
+  normalizeSearchText,
+} from '../utils/formatters';
 import {
   computeContractSummary,
   sortContractsByUrgency,
@@ -42,6 +50,7 @@ export function ContractsScreen({ navigation, route }: Props) {
   const { contracts, payNextTerm } = useContracts();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const today = getTodayVnDate();
 
   useEffect(() => {
@@ -50,24 +59,66 @@ export function ContractsScreen({ navigation, route }: Props) {
     }
   }, [route.params?.initialFilter]);
 
+  const monthOptions = useMemo(() => {
+    const countsByMonth = new Map<string, number>();
+    for (const c of contracts) {
+      const m = getVnMonthYear(c.createdDate);
+      if (m) {
+        countsByMonth.set(m, (countsByMonth.get(m) ?? 0) + 1);
+      }
+    }
+    return Array.from(countsByMonth.entries())
+      .sort(([a], [b]) => compareVnMonthYearDesc(a, b))
+      .map(([month, count]) => ({ month, count }));
+  }, [contracts]);
+
+  useEffect(() => {
+    if (
+      selectedMonth !== 'all' &&
+      !monthOptions.some((opt) => opt.month === selectedMonth)
+    ) {
+      setSelectedMonth('all');
+    }
+  }, [monthOptions, selectedMonth]);
+
+  const monthScopedContracts = useMemo(() => {
+    if (selectedMonth === 'all') return contracts;
+    return contracts.filter((c) => getVnMonthYear(c.createdDate) === selectedMonth);
+  }, [contracts, selectedMonth]);
+
   const counts = useMemo(() => {
     const map: Record<FilterKey, number> = {
-      all: contracts.length,
+      all: monthScopedContracts.length,
       overdue: 0,
       due_soon: 0,
       on_track: 0,
       completed: 0,
     };
-    for (const c of contracts) {
+    for (const c of monthScopedContracts) {
       const st = computeContractSummary(c, today).overallStatus;
       map[st] += 1;
     }
     return map;
-  }, [contracts, today]);
+  }, [monthScopedContracts, today]);
+
+  const monthStats = useMemo(() => {
+    let totalExpected = 0;
+    let totalPaid = 0;
+    for (const c of monthScopedContracts) {
+      const s = computeContractSummary(c, today);
+      totalExpected += s.totalExpected;
+      totalPaid += s.totalPaid;
+    }
+    return {
+      totalExpected,
+      totalPaid,
+      remaining: Math.max(0, totalExpected - totalPaid),
+    };
+  }, [monthScopedContracts, today]);
 
   const filteredContracts = useMemo(() => {
     const q = normalizeSearchText(searchQuery);
-    const sorted = sortContractsByUrgency(contracts, today);
+    const sorted = sortContractsByUrgency(monthScopedContracts, today);
 
     return sorted.filter((c) => {
       if (activeFilter !== 'all') {
@@ -84,7 +135,21 @@ export function ContractsScreen({ navigation, route }: Props) {
       );
       return haystack.includes(q);
     });
-  }, [contracts, activeFilter, searchQuery, today]);
+  }, [monthScopedContracts, activeFilter, searchQuery, today]);
+
+  const handleExportSelectedMonth = async () => {
+    try {
+      await exportContractsToExcel(
+        contracts,
+        selectedMonth === 'all' ? undefined : selectedMonth
+      );
+    } catch (err) {
+      appAlert(
+        'Lỗi xuất Excel',
+        err instanceof Error ? err.message : 'Không thể xuất file Excel.'
+      );
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -115,6 +180,81 @@ export function ContractsScreen({ navigation, route }: Props) {
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Month filter pills */}
+      {monthOptions.length > 0 && (
+        <View style={styles.monthFilterContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            <TouchableOpacity
+              style={[
+                styles.monthChip,
+                selectedMonth === 'all' && styles.monthChipActive,
+              ]}
+              onPress={() => setSelectedMonth('all')}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={13}
+                color={selectedMonth === 'all' ? Colors.primaryDark : Colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.monthChipText,
+                  selectedMonth === 'all' && styles.monthChipTextActive,
+                ]}
+              >
+                Tất cả tháng ({contracts.length})
+              </Text>
+            </TouchableOpacity>
+
+            {monthOptions.map((opt) => {
+              const active = selectedMonth === opt.month;
+              return (
+                <TouchableOpacity
+                  key={opt.month}
+                  style={[styles.monthChip, active && styles.monthChipActive]}
+                  onPress={() => setSelectedMonth(opt.month)}
+                >
+                  <Text
+                    style={[
+                      styles.monthChipText,
+                      active && styles.monthChipTextActive,
+                    ]}
+                  >
+                    Th {opt.month} ({opt.count})
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Selected month summary + quick export */}
+      {selectedMonth !== 'all' && (
+        <View style={styles.monthSummaryBar}>
+          <View style={styles.monthSummaryInfo}>
+            <Text style={styles.monthSummaryTitle}>
+              Tháng {selectedMonth} • {monthScopedContracts.length} hồ sơ
+            </Text>
+            <Text style={styles.monthSummarySub}>
+              Đã thu {formatCompactVnd(monthStats.totalPaid)} / Còn lại{' '}
+              {formatCompactVnd(monthStats.remaining)}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.monthExportBtn}
+            onPress={handleExportSelectedMonth}
+          >
+            <Ionicons name="download-outline" size={15} color="#FFFFFF" />
+            <Text style={styles.monthExportText}>Xuất Excel</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Filter pills */}
       <View style={styles.filterContainer}>
@@ -208,8 +348,74 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   filterContainer: {
-    marginTop: 10,
+    marginTop: 8,
     marginBottom: 6,
+  },
+  monthFilterContainer: {
+    marginTop: 10,
+  },
+  monthChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  monthChipActive: {
+    backgroundColor: Colors.primarySoft,
+    borderColor: Colors.primary,
+  },
+  monthChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  monthChipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
+  },
+  monthSummaryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.primaryHero,
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    gap: 10,
+  },
+  monthSummaryInfo: {
+    flex: 1,
+  },
+  monthSummaryTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.goldAccent,
+  },
+  monthSummarySub: {
+    fontSize: 12,
+    color: '#FFFFFF',
+    marginTop: 2,
+  },
+  monthExportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.success,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  monthExportText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   filterRow: {
     paddingHorizontal: 16,

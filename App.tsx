@@ -15,6 +15,7 @@ import { ContractsScreen } from './src/screens/ContractsScreen';
 import { DataSyncScreen } from './src/screens/DataSyncScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { OverviewScreen } from './src/screens/OverviewScreen';
+import { ReportsScreen } from './src/screens/ReportsScreen';
 import { Colors } from './src/theme/colors';
 import { WebAlertHost } from './src/utils/appAlert';
 
@@ -31,21 +32,23 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: Colors.card,
           borderTopColor: Colors.cardBorder,
-          shadowColor: '#250910',
+          shadowColor: '#0A3D9A',
           shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.05,
-          shadowRadius: 8,
+          shadowOpacity: 0.06,
+          shadowRadius: 10,
         },
         tabBarLabelStyle: {
-          fontWeight: '600',
+          fontWeight: '700',
           fontSize: 11,
         },
         tabBarIcon: ({ color, size, focused }) => {
           let name: keyof typeof Ionicons.glyphMap = 'home-outline';
           if (route.name === 'Overview') {
-            name = focused ? 'pie-chart' : 'pie-chart-outline';
+            name = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Contracts') {
             name = focused ? 'folder-open' : 'folder-open-outline';
+          } else if (route.name === 'Reports') {
+            name = focused ? 'stats-chart' : 'stats-chart-outline';
           } else if (route.name === 'DataSync') {
             name = focused ? 'document-text' : 'document-text-outline';
           }
@@ -62,6 +65,11 @@ function MainTabs() {
         name="Contracts"
         component={ContractsScreen}
         options={{ title: 'Hồ sơ' }}
+      />
+      <Tab.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{ title: 'Báo cáo' }}
       />
       <Tab.Screen
         name="DataSync"
@@ -119,7 +127,7 @@ function RootNavigator() {
           <Stack.Screen
             name="ContractDetail"
             component={ContractDetailScreen}
-            options={{ title: 'Chi tiết hồ sơ' }}
+            options={{ headerShown: false }}
           />
           <Stack.Screen
             name="ContractForm"

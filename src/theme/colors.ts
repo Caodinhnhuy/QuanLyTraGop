@@ -1,26 +1,26 @@
 export const Colors = {
-  background: '#F7F5F5', // Warm luxury alabaster
+  background: '#EEF4FC', // Airy ice-blue fintech canvas
   card: '#FFFFFF',
-  cardSecondary: '#FAF8F8',
-  cardBorder: '#EFE9EA',
-  separator: '#EAE3E4',
+  cardSecondary: '#F4F8FF',
+  cardBorder: '#DCE7F8',
+  separator: '#E4ECF8',
 
-  textPrimary: '#1A1114', // Deep espresso charcoal
-  textSecondary: '#66585C',
-  textTertiary: '#998C90',
+  textPrimary: '#111D35', // Deep navy-charcoal
+  textSecondary: '#5F6F8C',
+  textTertiary: '#8D9BB5',
 
-  primary: '#C8102E', // Luxury Crimson Red
-  primaryDark: '#8E0B20', // Deep Bordeaux
-  primaryHero: '#250910', // Dark Burgundy Hero surface
-  primarySoft: '#FDF0F2', // Soft Rose Tint
-  goldAccent: '#D9A74A', // Champagne Gold highlight
-  goldSoft: '#FDF7E7',
+  primary: '#0B4DBA', // Royal Fintech Blue
+  primaryDark: '#083A8F',
+  primaryHero: '#093B97', // Deep Royal Blue Hero surface
+  primarySoft: '#E8F1FF', // Soft Sky Tint
+  goldAccent: '#FACC15', // Warm Gold highlight
+  goldSoft: '#FEF7E6',
 
   success: '#15803D', // Emerald Green
-  successSoft: '#ECFDF3',
+  successSoft: '#E7F8EE',
   warning: '#D97706', // Warm Amber
-  warningSoft: '#FEF7EC',
+  warningSoft: '#FFF5E6',
   danger: '#DC2626', // Alert Red
-  dangerSoft: '#FEF2F2',
-  neutralSoft: '#F3EEEE',
+  dangerSoft: '#FFF0F3',
+  neutralSoft: '#EAF0F8',
 };
