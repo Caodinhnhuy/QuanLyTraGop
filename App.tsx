@@ -1,10 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  BottomTabBarProps,
+  createBottomTabNavigator,
+} from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ContractsProvider } from './src/context/ContractsContext';
@@ -22,41 +31,106 @@ import { WebAlertHost } from './src/utils/appAlert';
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function MainTabs() {
+function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const isStandaloneWeb =
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    ((window.navigator as { standalone?: boolean }).standalone === true ||
+      window.matchMedia?.('(display-mode: standalone)').matches === true);
+
   const bottomPad =
     Platform.OS === 'web'
-      ? Math.max(insets.bottom, 20)
-      : Math.max(insets.bottom, 8);
+      ? Math.max(insets.bottom, isStandaloneWeb ? 24 : 12)
+      : Math.max(insets.bottom, 10);
 
   return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: Colors.card,
+        borderTopColor: Colors.cardBorder,
+        borderTopWidth: 1,
+        paddingTop: 8,
+        paddingBottom: bottomPad,
+        paddingHorizontal: 6,
+        shadowColor: '#0A3D9A',
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        elevation: 8,
+      }}
+    >
+      {state.routes.map((route, index) => {
+        const { options } = descriptors[route.key];
+        const focused = state.index === index;
+        const color = focused ? Colors.primary : Colors.textTertiary;
+        const label =
+          typeof options.title === 'string' ? options.title : route.name;
+
+        const onPress = () => {
+          const event = navigation.emit({
+            type: 'tabPress',
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!focused && !event.defaultPrevented) {
+            navigation.navigate(route.name, route.params);
+          }
+        };
+
+        const onLongPress = () => {
+          navigation.emit({
+            type: 'tabLongPress',
+            target: route.key,
+          });
+        };
+
+        return (
+          <TouchableOpacity
+            key={route.key}
+            accessibilityRole="button"
+            accessibilityState={focused ? { selected: true } : {}}
+            accessibilityLabel={options.tabBarAccessibilityLabel}
+            activeOpacity={0.75}
+            onPress={onPress}
+            onLongPress={onLongPress}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingVertical: 4,
+            }}
+          >
+            {options.tabBarIcon?.({ focused, color, size: 22 })}
+            <Text
+              numberOfLines={1}
+              allowFontScaling={false}
+              style={{
+                marginTop: 4,
+                fontSize: 12,
+                lineHeight: 16,
+                fontWeight: focused ? '700' : '600',
+                color,
+                textAlign: 'center',
+              }}
+            >
+              {label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+function MainTabs() {
+  return (
     <Tab.Navigator
-      safeAreaInsets={{ bottom: 0 }}
+      tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textTertiary,
-        tabBarStyle: {
-          backgroundColor: Colors.card,
-          borderTopColor: Colors.cardBorder,
-          borderTopWidth: 1,
-          height: 58 + bottomPad,
-          paddingTop: 8,
-          paddingBottom: bottomPad,
-          shadowColor: '#0A3D9A',
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 10,
-        },
-        tabBarItemStyle: {
-          justifyContent: 'center',
-          alignItems: 'center',
-        },
-        tabBarLabelStyle: {
-          fontWeight: '700',
-          fontSize: 11,
-          marginTop: 2,
-        },
         tabBarIcon: ({ color, size, focused }) => {
           let name: keyof typeof Ionicons.glyphMap = 'home-outline';
           if (route.name === 'Overview') {
