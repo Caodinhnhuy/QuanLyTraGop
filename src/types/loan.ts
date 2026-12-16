@@ -1,5 +1,9 @@
 export type Gender = 'Nam' | 'Nữ' | 'Khác';
 
+export type ContractType = 'ED' | 'DL';
+
+export type ContractCategoryFilter = 'all' | ContractType;
+
 export type TermStatus = 'unpaid' | 'partial' | 'paid';
 
 export type ContractOverallStatus = 'completed' | 'overdue' | 'due_soon' | 'on_track';
@@ -23,7 +27,8 @@ export interface InstallmentTerm {
 export interface LoanContract {
   id: string;
   createdDate: string; // NGÀY LÊN HỒ SƠ (DD/MM/YYYY)
-  contractCode: string; // MÃ HĐ (vd: ED041965044)
+  contractCode: string; // MÃ HĐ (vd: ED041965044 hoặc DL...)
+  contractType?: ContractType; // ED: Hồ sơ góp | DL: Vay tiền mặt
   customerName: string; // TÊN KHÁCH HÀNG
   gender: Gender; // Giới tính
   nationalId: string; // CCCD/ CMND (luôn giữ dạng chuỗi để không mất số 0 đầu)
@@ -70,6 +75,7 @@ export interface ContractSummary {
 export interface ContractFormInput {
   createdDate: string;
   contractCode: string;
+  contractType?: ContractType;
   customerName: string;
   gender: Gender;
   nationalId: string;

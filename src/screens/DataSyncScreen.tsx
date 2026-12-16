@@ -14,6 +14,7 @@ import {
 import { appAlert } from '../utils/appAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CloudConfigModal } from '../components/CloudConfigModal';
+import { TypeSegmentedControl } from '../components/TypeSegmentedControl';
 import { useAuth } from '../context/AuthContext';
 import { useContracts } from '../context/ContractsContext';
 import {
@@ -22,6 +23,8 @@ import {
   pickAndParseExcelFile,
 } from '../services/excelService';
 import { Colors } from '../theme/colors';
+import { ContractCategoryFilter } from '../types/loan';
+import { countContractsByType, filterContractsByType } from '../utils/contractType';
 import { compareVnMonthYearDesc, getVnMonthYear } from '../utils/formatters';
 
 export function DataSyncScreen() {
@@ -38,12 +41,19 @@ export function DataSyncScreen() {
   const [busy, setBusy] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [defaultTerms, setDefaultTerms] = useState('12');
+  const [exportType, setExportType] = useState<ContractCategoryFilter>('all');
   const [exportMonth, setExportMonth] = useState<string>('all');
   const [showCloudModal, setShowCloudModal] = useState(false);
 
+  const typeCounts = useMemo(() => countContractsByType(contracts), [contracts]);
+  const typeScopedContracts = useMemo(
+    () => filterContractsByType(contracts, exportType),
+    [contracts, exportType]
+  );
+
   const exportMonthOptions = useMemo(() => {
     const countsByMonth = new Map<string, number>();
-    for (const c of contracts) {
+    for (const c of typeScopedContracts) {
       const m = getVnMonthYear(c.createdDate);
       if (m) {
         countsByMonth.set(m, (countsByMonth.get(m) ?? 0) + 1);
@@ -52,7 +62,7 @@ export function DataSyncScreen() {
     return Array.from(countsByMonth.entries())
       .sort(([a], [b]) => compareVnMonthYearDesc(a, b))
       .map(([month, count]) => ({ month, count }));
-  }, [contracts]);
+  }, [typeScopedContracts]);
 
   useEffect(() => {
     if (
@@ -64,9 +74,9 @@ export function DataSyncScreen() {
   }, [exportMonthOptions, exportMonth]);
 
   const exportCount = useMemo(() => {
-    if (exportMonth === 'all') return contracts.length;
+    if (exportMonth === 'all') return typeScopedContracts.length;
     return exportMonthOptions.find((o) => o.month === exportMonth)?.count ?? 0;
-  }, [contracts.length, exportMonth, exportMonthOptions]);
+  }, [typeScopedContracts.length, exportMonth, exportMonthOptions]);
 
   const handleCheckOtaUpdate = async () => {
     if (Platform.OS === 'web') {
@@ -173,7 +183,8 @@ export function DataSyncScreen() {
       setBusy(true);
       await exportContractsToExcel(
         contracts,
-        exportMonth === 'all' ? undefined : exportMonth
+        exportMonth === 'all' ? undefined : exportMonth,
+        exportType
       );
     } catch (err) {
       appAlert(
@@ -274,10 +285,19 @@ export function DataSyncScreen() {
             <View style={styles.cardTitleWrap}>
               <Text style={styles.cardTitle}>Xuất ra Excel (.xlsx)</Text>
               <Text style={styles.cardDesc}>
-                Xuất 2 sheet (Danh sách hồ sơ + Chi tiết từng kỳ đóng) để sao lưu hoặc
-                gửi báo cáo qua Zalo, AirDrop, iCloud Drive.
+                Tự tách riêng sheet ED (Hồ sơ góp), DL (Vay tiền mặt) và Chi tiết từng kỳ
+                để sao lưu hoặc gửi báo cáo qua Zalo, Files.
               </Text>
             </View>
+          </View>
+
+          <View style={styles.monthSelectorWrap}>
+            <Text style={styles.inputLabel}>Chọn loại hồ sơ muốn xuất:</Text>
+            <TypeSegmentedControl
+              value={exportType}
+              onChange={setExportType}
+              counts={typeCounts}
+            />
           </View>
 
           {exportMonthOptions.length > 0 && (
@@ -301,7 +321,7 @@ export function DataSyncScreen() {
                       exportMonth === 'all' && styles.monthChipTextActive,
                     ]}
                   >
-                    Tất cả ({contracts.length})
+                    Tất cả ({typeScopedContracts.length})
                   </Text>
                 </TouchableOpacity>
                 {exportMonthOptions.map((opt) => {

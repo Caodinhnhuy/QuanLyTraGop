@@ -1,4 +1,5 @@
 import { LoanContract } from '../types/loan';
+import { getContractType, getContractTypeMeta } from './contractType';
 import { normalizeSearchText } from './formatters';
 
 /**
@@ -12,6 +13,8 @@ export function scoreContractMatch(contract: LoanContract, rawQuery: string): nu
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const compactQuery = normalized.replace(/\s+/g, '');
 
+  const contractType = getContractType(contract);
+  const typeLabel = normalizeSearchText(getContractTypeMeta(contractType).label);
   const code = normalizeSearchText(contract.contractCode);
   const name = normalizeSearchText(contract.customerName);
   const nationalId = normalizeSearchText(contract.nationalId);
@@ -27,7 +30,7 @@ export function scoreContractMatch(contract: LoanContract, rawQuery: string): nu
       .join(' ')
   );
 
-  const combined = `${code} ${name} ${nationalId} ${phone} ${phoneDigits} ${address} ${product} ${scheme} ${createdDate} ${refs}`;
+  const combined = `${code} ${typeLabel} ${contractType.toLowerCase()} ${name} ${nationalId} ${phone} ${phoneDigits} ${address} ${product} ${scheme} ${createdDate} ${refs}`;
 
   // Allow compact match for spaced phone numbers or contract codes (e.g. "0932 775 052")
   const compactDigitsMatch =

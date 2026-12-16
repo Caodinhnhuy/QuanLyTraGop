@@ -19,6 +19,7 @@ import { RootStackParamList } from '../navigation/types';
 import { Colors } from '../theme/colors';
 import { InstallmentTerm } from '../types/loan';
 import { appAlert } from '../utils/appAlert';
+import { getContractType, getContractTypeMeta } from '../utils/contractType';
 import {
   diffVnDays,
   extractPhoneNumbers,
@@ -54,6 +55,8 @@ export function ContractDetailScreen({ navigation, route }: Props) {
   const summary = computeContractSummary(contract, today);
   const phones = extractPhoneNumbers(contract.phone);
   const totalFee = (contract.documentFee ?? 0) + (contract.insuranceFee ?? 0);
+  const contractType = getContractType(contract);
+  const typeMeta = getContractTypeMeta(contractType);
 
   const handleCopy = async (label: string, value: string) => {
     if (!value) return;
@@ -112,14 +115,38 @@ export function ContractDetailScreen({ navigation, route }: Props) {
         {/* Top Status & Financial Summary Card */}
         <View style={[styles.card, styles.topSummaryCard]}>
           <View style={styles.topRow}>
-            <TouchableOpacity
-              style={styles.codePill}
-              onPress={() => handleCopy('Mã hợp đồng', contract.contractCode)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.codeText}>{contract.contractCode}</Text>
-              <Ionicons name="copy-outline" size={14} color={Colors.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+              <TouchableOpacity
+                style={[
+                  styles.codePill,
+                  {
+                    backgroundColor: typeMeta.badgeBg,
+                    borderColor: typeMeta.badgeBorder,
+                  },
+                ]}
+                onPress={() => handleCopy('Mã hợp đồng', contract.contractCode)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.codeText, { color: typeMeta.badgeTextColor }]}>
+                  {contract.contractCode}
+                </Text>
+                <Ionicons name="copy-outline" size={14} color={typeMeta.badgeTextColor} />
+              </TouchableOpacity>
+              <View
+                style={[
+                  styles.codePill,
+                  {
+                    backgroundColor: typeMeta.badgeBg,
+                    borderColor: typeMeta.badgeBorder,
+                  },
+                ]}
+              >
+                <Ionicons name={typeMeta.iconName} size={13} color={typeMeta.badgeTextColor} />
+                <Text style={[styles.codeText, { color: typeMeta.badgeTextColor, fontSize: 12 }]}>
+                  {typeMeta.badgeText}
+                </Text>
+              </View>
+            </View>
             <StatusBadge
               status={summary.overallStatus}
               overdueCount={summary.overdueTerms.length}
@@ -134,7 +161,7 @@ export function ContractDetailScreen({ navigation, route }: Props) {
             </Text>
           </View>
 
-          {contract.productName ? (
+          {contractType !== 'DL' && contract.productName ? (
             <View style={styles.productPill}>
               <Ionicons name="phone-portrait-outline" size={14} color={Colors.primary} />
               <Text style={styles.productPillText}>{contract.productName}</Text>
@@ -143,7 +170,9 @@ export function ContractDetailScreen({ navigation, route }: Props) {
 
           <View style={styles.moneyGrid}>
             <View style={styles.moneyBox}>
-              <Text style={styles.moneyLabel}>Tổng gói góp</Text>
+              <Text style={styles.moneyLabel}>
+                {contractType === 'DL' ? 'Tổng khoản vay' : 'Tổng gói góp'}
+              </Text>
               <Text style={styles.moneyValue}>{formatVnd(summary.totalExpected)}</Text>
             </View>
             <View style={styles.moneyDivider} />
@@ -177,7 +206,7 @@ export function ContractDetailScreen({ navigation, route }: Props) {
             contract.interestRateMonthly ||
             totalFee > 0) ? (
             <View style={styles.feeBreakdown}>
-              {contract.productPrice ? (
+              {contractType !== 'DL' && contract.productPrice ? (
                 <View style={styles.feeRow}>
                   <View style={styles.feeLabelRow}>
                     <Ionicons name="cash-outline" size={15} color={Colors.primary} />
@@ -193,7 +222,9 @@ export function ContractDetailScreen({ navigation, route }: Props) {
                 <View style={styles.feeRow}>
                   <View style={styles.feeLabelRow}>
                     <Ionicons name="disc-outline" size={15} color={Colors.primary} />
-                    <Text style={styles.feeLabel}>Số tiền vay gốc</Text>
+                    <Text style={styles.feeLabel}>
+                    {contractType === 'DL' ? 'Số tiền vay tiền mặt' : 'Số tiền vay gốc'}
+                  </Text>
                   </View>
                   <Text style={styles.feeVal}>{formatVnd(contract.loanPrincipal)}</Text>
                 </View>

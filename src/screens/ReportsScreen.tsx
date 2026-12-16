@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -8,10 +8,17 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { TypeSegmentedControl } from '../components/TypeSegmentedControl';
 import { useContracts } from '../context/ContractsContext';
 import { exportContractsToExcel } from '../services/excelService';
 import { Colors } from '../theme/colors';
+import { ContractCategoryFilter } from '../types/loan';
 import { appAlert } from '../utils/appAlert';
+import {
+  countContractsByType,
+  filterContractsByType,
+  getContractType,
+} from '../utils/contractType';
 import {
   compareVnMonthYearDesc,
   formatCompactVnd,
@@ -23,24 +30,42 @@ import { computeContractSummary } from '../utils/installmentEngine';
 
 export function ReportsScreen() {
   const { contracts } = useContracts();
+  const [selectedType, setSelectedType] = useState<ContractCategoryFilter>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const today = getTodayVnDate();
 
+  const typeCounts = useMemo(() => countContractsByType(contracts), [contracts]);
+  const typeScopedContracts = useMemo(
+    () => filterContractsByType(contracts, selectedType),
+    [contracts, selectedType]
+  );
+
   const monthOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of contracts) {
+    for (const c of typeScopedContracts) {
       const m = getVnMonthYear(c.createdDate);
       if (m) counts.set(m, (counts.get(m) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .sort(([a], [b]) => compareVnMonthYearDesc(a, b))
       .map(([month, count]) => ({ month, count }));
-  }, [contracts]);
+  }, [typeScopedContracts]);
+
+  useEffect(() => {
+    if (
+      selectedMonth !== 'all' &&
+      !monthOptions.some((opt) => opt.month === selectedMonth)
+    ) {
+      setSelectedMonth('all');
+    }
+  }, [monthOptions, selectedMonth]);
 
   const scopedContracts = useMemo(() => {
-    if (selectedMonth === 'all') return contracts;
-    return contracts.filter((c) => getVnMonthYear(c.createdDate) === selectedMonth);
-  }, [contracts, selectedMonth]);
+    if (selectedMonth === 'all') return typeScopedContracts;
+    return typeScopedContracts.filter(
+      (c) => getVnMonthYear(c.createdDate) === selectedMonth
+    );
+  }, [typeScopedContracts, selectedMonth]);
 
   const report = useMemo(() => {
     let totalProductValue = 0;
@@ -57,6 +82,9 @@ export function ReportsScreen() {
     let onTrackCount = 0;
     let completedCount = 0;
 
+    const edStats = { count: 0, principal: 0, payable: 0, paid: 0, remaining: 0 };
+    const dlStats = { count: 0, principal: 0, payable: 0, paid: 0, remaining: 0 };
+
     const schemeMap = new Map<string, { count: number; totalPayable: number }>();
 
     for (const c of scopedContracts) {
@@ -69,6 +97,13 @@ export function ReportsScreen() {
       totalPayable += s.totalExpected;
       totalPaid += s.totalPaid;
       totalRemaining += s.remainingAmount;
+
+      const bucket = getContractType(c) === 'DL' ? dlStats : edStats;
+      bucket.count += 1;
+      bucket.principal += c.loanPrincipal ?? 0;
+      bucket.payable += s.totalExpected;
+      bucket.paid += s.totalPaid;
+      bucket.remaining += s.remainingAmount;
 
       if (s.overallStatus === 'overdue') overdueCount += 1;
       else if (s.overallStatus === 'due_soon') dueSoonCount += 1;
@@ -105,6 +140,8 @@ export function ReportsScreen() {
       dueSoonCount,
       onTrackCount,
       completedCount,
+      edStats,
+      dlStats,
       schemes,
     };
   }, [scopedContracts, today]);
@@ -113,7 +150,8 @@ export function ReportsScreen() {
     try {
       await exportContractsToExcel(
         contracts,
-        selectedMonth === 'all' ? undefined : selectedMonth
+        selectedMonth === 'all' ? undefined : selectedMonth,
+        selectedType
       );
     } catch (err) {
       appAlert(
@@ -137,6 +175,13 @@ export function ReportsScreen() {
           </TouchableOpacity>
         </View>
 
+        <TypeSegmentedControl
+          value={selectedType}
+          onChange={setSelectedType}
+          counts={typeCounts}
+          style={{ marginBottom: 12 }}
+        />
+
         {/* Month Filter */}
         <ScrollView
           horizontal
@@ -156,7 +201,7 @@ export function ReportsScreen() {
                 selectedMonth === 'all' && styles.monthChipTextActive,
               ]}
             >
-              Tất cả ({contracts.length})
+              Tất cả ({typeScopedContracts.length})
             </Text>
           </TouchableOpacity>
           {monthOptions.map((opt) => {
@@ -180,8 +225,13 @@ export function ReportsScreen() {
           })}
         </ScrollView>
 
-        {/* Blue Summary Card */}
-        <View style={styles.heroCard}>
+        {/* Blue / Violet Summary Card */}
+        <View
+          style={[
+            styles.heroCard,
+            selectedType === 'DL' && { backgroundColor: '#4C1D95' },
+          ]}
+        >
           <View style={styles.heroHeaderRow}>
             <Text style={styles.heroLabel}>
               {selectedMonth === 'all'
@@ -212,6 +262,38 @@ export function ReportsScreen() {
           </View>
         </View>
 
+        {/* ED vs DL Breakdown when viewing All */}
+        {selectedType === 'all' && (
+          <View style={styles.card}>
+            <View style={styles.blueCardHeader}>
+              <Ionicons name="git-compare" size={17} color="#FFFFFF" />
+              <Text style={styles.blueCardHeaderText}>
+                Phân tách Hồ sơ góp (ED) & Vay tiền mặt (DL)
+              </Text>
+            </View>
+            <View style={styles.cardBody}>
+              <View style={styles.statRow}>
+                <View style={styles.schemeTag}>
+                  <Text style={styles.schemeTagText}>ED • Hồ sơ góp ({report.edStats.count})</Text>
+                </View>
+                <Text style={styles.statValue}>
+                  {formatCompactVnd(report.edStats.payable)} (Còn {formatCompactVnd(report.edStats.remaining)})
+                </Text>
+              </View>
+              <View style={[styles.statRow, { borderBottomWidth: 0 }]}>
+                <View style={[styles.schemeTag, { backgroundColor: '#F3E8FF' }]}>
+                  <Text style={[styles.schemeTagText, { color: '#6D28D9' }]}>
+                    DL • Vay tiền mặt ({report.dlStats.count})
+                  </Text>
+                </View>
+                <Text style={styles.statValue}>
+                  {formatCompactVnd(report.dlStats.payable)} (Còn {formatCompactVnd(report.dlStats.remaining)})
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* Detailed Financials */}
         <View style={styles.card}>
           <View style={styles.blueCardHeader}>
@@ -219,16 +301,22 @@ export function ReportsScreen() {
             <Text style={styles.blueCardHeaderText}>Chi tiết doanh số & phí</Text>
           </View>
           <View style={styles.cardBody}>
+            {selectedType !== 'DL' && (
+              <>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Tổng giá trị sản phẩm</Text>
+                  <Text style={styles.statValue}>{formatVnd(report.totalProductValue)}</Text>
+                </View>
+                <View style={styles.statRow}>
+                  <Text style={styles.statLabel}>Tổng khách trả trước</Text>
+                  <Text style={styles.statValue}>{formatVnd(report.totalDownPayment)}</Text>
+                </View>
+              </>
+            )}
             <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Tổng giá trị sản phẩm</Text>
-              <Text style={styles.statValue}>{formatVnd(report.totalProductValue)}</Text>
-            </View>
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Tổng khách trả trước</Text>
-              <Text style={styles.statValue}>{formatVnd(report.totalDownPayment)}</Text>
-            </View>
-            <View style={styles.statRow}>
-              <Text style={styles.statLabel}>Tổng tiền vay gốc</Text>
+              <Text style={styles.statLabel}>
+                {selectedType === 'DL' ? 'Tổng tiền mặt giải ngân' : 'Tổng tiền vay gốc'}
+              </Text>
               <Text style={[styles.statValue, { color: Colors.primary }]}>
                 {formatVnd(report.totalPrincipal)}
               </Text>

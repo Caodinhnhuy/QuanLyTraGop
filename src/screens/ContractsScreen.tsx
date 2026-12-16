@@ -14,11 +14,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ContractCard } from '../components/ContractCard';
+import { TypeSegmentedControl } from '../components/TypeSegmentedControl';
 import { useContracts } from '../context/ContractsContext';
 import { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { exportContractsToExcel } from '../services/excelService';
 import { Colors } from '../theme/colors';
+import { ContractCategoryFilter } from '../types/loan';
 import { appAlert } from '../utils/appAlert';
+import { countContractsByType, filterContractsByType } from '../utils/contractType';
 import {
   compareVnMonthYearDesc,
   formatCompactVnd,
@@ -49,6 +52,7 @@ type Props = CompositeScreenProps<
 export function ContractsScreen({ navigation, route }: Props) {
   const { contracts, payNextTerm } = useContracts();
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedType, setSelectedType] = useState<ContractCategoryFilter>('all');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const today = getTodayVnDate();
@@ -57,11 +61,21 @@ export function ContractsScreen({ navigation, route }: Props) {
     if (route.params?.initialFilter) {
       setActiveFilter(route.params.initialFilter);
     }
-  }, [route.params?.initialFilter]);
+    if (route.params?.initialType) {
+      setSelectedType(route.params.initialType);
+    }
+  }, [route.params?.initialFilter, route.params?.initialType]);
+
+  const typeCounts = useMemo(() => countContractsByType(contracts), [contracts]);
+
+  const typeScopedContracts = useMemo(
+    () => filterContractsByType(contracts, selectedType),
+    [contracts, selectedType]
+  );
 
   const monthOptions = useMemo(() => {
     const countsByMonth = new Map<string, number>();
-    for (const c of contracts) {
+    for (const c of typeScopedContracts) {
       const m = getVnMonthYear(c.createdDate);
       if (m) {
         countsByMonth.set(m, (countsByMonth.get(m) ?? 0) + 1);
@@ -70,7 +84,7 @@ export function ContractsScreen({ navigation, route }: Props) {
     return Array.from(countsByMonth.entries())
       .sort(([a], [b]) => compareVnMonthYearDesc(a, b))
       .map(([month, count]) => ({ month, count }));
-  }, [contracts]);
+  }, [typeScopedContracts]);
 
   useEffect(() => {
     if (
@@ -82,9 +96,11 @@ export function ContractsScreen({ navigation, route }: Props) {
   }, [monthOptions, selectedMonth]);
 
   const monthScopedContracts = useMemo(() => {
-    if (selectedMonth === 'all') return contracts;
-    return contracts.filter((c) => getVnMonthYear(c.createdDate) === selectedMonth);
-  }, [contracts, selectedMonth]);
+    if (selectedMonth === 'all') return typeScopedContracts;
+    return typeScopedContracts.filter(
+      (c) => getVnMonthYear(c.createdDate) === selectedMonth
+    );
+  }, [typeScopedContracts, selectedMonth]);
 
   const counts = useMemo(() => {
     const map: Record<FilterKey, number> = {
@@ -140,7 +156,13 @@ export function ContractsScreen({ navigation, route }: Props) {
   const hiddenAllMatchesCount = useMemo(() => {
     const trimmed = searchQuery.trim();
     if (!trimmed) return 0;
-    if (activeFilter === 'all' && selectedMonth === 'all') return 0;
+    if (
+      selectedType === 'all' &&
+      activeFilter === 'all' &&
+      selectedMonth === 'all'
+    ) {
+      return 0;
+    }
 
     const totalMatches = contracts.filter(
       (c) => scoreContractMatch(c, trimmed) > 0
@@ -150,6 +172,7 @@ export function ContractsScreen({ navigation, route }: Props) {
     contracts,
     filteredContracts.length,
     searchQuery,
+    selectedType,
     activeFilter,
     selectedMonth,
   ]);
@@ -158,7 +181,8 @@ export function ContractsScreen({ navigation, route }: Props) {
     try {
       await exportContractsToExcel(
         contracts,
-        selectedMonth === 'all' ? undefined : selectedMonth
+        selectedMonth === 'all' ? undefined : selectedMonth,
+        selectedType
       );
     } catch (err) {
       appAlert(
@@ -171,14 +195,34 @@ export function ContractsScreen({ navigation, route }: Props) {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Hồ sơ ({contracts.length})</Text>
+        <Text style={styles.title}>
+          {selectedType === 'ED'
+            ? `Hồ sơ góp (${typeCounts.ED})`
+            : selectedType === 'DL'
+              ? `Vay tiền mặt (${typeCounts.DL})`
+              : `Hồ sơ (${contracts.length})`}
+        </Text>
         <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => navigation.navigate('ContractForm')}
+          style={[
+            styles.addBtn,
+            selectedType === 'DL' && { backgroundColor: '#6D28D9' },
+          ]}
+          onPress={() =>
+            navigation.navigate('ContractForm', {
+              initialType: selectedType === 'DL' ? 'DL' : 'ED',
+            })
+          }
         >
           <Ionicons name="add" size={22} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
+
+      <TypeSegmentedControl
+        value={selectedType}
+        onChange={setSelectedType}
+        counts={typeCounts}
+        style={{ marginHorizontal: 16, marginBottom: 10 }}
+      />
 
       {/* Search bar */}
       <View style={styles.searchWrap}>
@@ -212,6 +256,7 @@ export function ContractsScreen({ navigation, route }: Props) {
             <TouchableOpacity
               style={styles.expandSearchBtn}
               onPress={() => {
+                setSelectedType('all');
                 setSelectedMonth('all');
                 setActiveFilter('all');
               }}
@@ -250,7 +295,7 @@ export function ContractsScreen({ navigation, route }: Props) {
                   selectedMonth === 'all' && styles.monthChipTextActive,
                 ]}
               >
-                Tất cả tháng ({contracts.length})
+                Tất cả tháng ({typeScopedContracts.length})
               </Text>
             </TouchableOpacity>
 
@@ -346,6 +391,7 @@ export function ContractsScreen({ navigation, route }: Props) {
               <TouchableOpacity
                 style={styles.emptyResetBtn}
                 onPress={() => {
+                  setSelectedType('all');
                   setSelectedMonth('all');
                   setActiveFilter('all');
                 }}

@@ -3,7 +3,18 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import * as XLSX from 'xlsx';
-import { Gender, InstallmentTerm, LoanContract, ReferencePerson } from '../types/loan';
+import {
+  ContractCategoryFilter,
+  Gender,
+  InstallmentTerm,
+  LoanContract,
+  ReferencePerson,
+} from '../types/loan';
+import {
+  filterContractsByType,
+  getContractType,
+  getContractTypeMeta,
+} from '../utils/contractType';
 import {
   addMonthsClamped,
   excelSerialToVnDate,
@@ -324,10 +335,20 @@ export async function pickAndParseExcelFile(
       { name: ref2Name, phone: ref2Phone, relationship: ref2Rel },
     ].filter((r) => r.name || r.phone || r.relationship);
 
+    const resolvedCode = contractCode || `HD${Date.now().toString().slice(-6)}`;
+    const rawType = normalizeSearchText(
+      getField(row, ['loaihoso', 'loaihd', 'loai', 'type'])
+    );
+    const detectedType =
+      rawType.includes('dl') || rawType.includes('tien mat')
+        ? 'DL'
+        : getContractType(resolvedCode);
+
     contracts.push({
       id: generateId(),
       createdDate,
-      contractCode: contractCode || `HD${Date.now().toString().slice(-6)}`,
+      contractCode: resolvedCode,
+      contractType: detectedType,
       customerName: customerName || 'Khách hàng',
       gender,
       nationalId,
@@ -360,14 +381,96 @@ export async function pickAndParseExcelFile(
   };
 }
 
+const CONTRACT_COL_WIDTHS = [
+  { wch: 16 },
+  { wch: 18 },
+  { wch: 15 },
+  { wch: 24 },
+  { wch: 10 },
+  { wch: 16 },
+  { wch: 24 },
+  { wch: 38 },
+  { wch: 24 },
+  { wch: 15 },
+  { wch: 15 },
+  { wch: 15 },
+  { wch: 14 },
+  { wch: 14 },
+  { wch: 16 },
+  { wch: 14 },
+  { wch: 15 },
+  { wch: 10 },
+  { wch: 15 },
+  { wch: 18 },
+  { wch: 16 },
+  { wch: 15 },
+  { wch: 15 },
+  { wch: 18 },
+  { wch: 24 },
+];
+
+function buildContractExportRow(c: LoanContract): Record<string, string | number> {
+  const s = computeContractSummary(c);
+  const cType = getContractType(c);
+  const typeMeta = getContractTypeMeta(cType);
+  return {
+    'NGÀY LÊN HỒ SƠ': c.createdDate,
+    'LOẠI HỒ SƠ': `${cType} - ${typeMeta.label}`,
+    'MÃ HĐ': c.contractCode,
+    'TÊN KHÁCH HÀNG': c.customerName,
+    'Giới tính': c.gender,
+    'CCCD/ CMND': c.nationalId,
+    'Số điện thoại': c.phone,
+    'Địa chỉ': c.address,
+    'HÀNG HÓA': cType === 'DL' ? '' : (c.productName ?? ''),
+    'GIÁ SẢN PHẨM': cType === 'DL' ? '' : (c.productPrice ?? ''),
+    'TRẢ TRƯỚC': cType === 'DL' ? '' : (c.downPayment ?? ''),
+    'SỐ TIỀN VAY': c.loanPrincipal ?? '',
+    'PHÍ HỒ SƠ': c.documentFee ?? 0,
+    'BẢO HIỂM': c.insuranceFee ?? 0,
+    'LÃI SUẤT (%/THÁNG)': c.interestRateMonthly ?? 0,
+    'TIỀN LÃI': c.totalInterestAmount ?? 0,
+    'TỔNG TIỀN': s.totalExpected,
+    'SỐ KỲ': s.totalTerms,
+    'TIỀN MỖI KỲ': c.amountPerTerm,
+    'NGÀY ĐÓNG KỲ ĐẦU': c.firstDueDate,
+    'SỐ KỲ ĐÃ ĐÓNG': s.paidTermsCount,
+    'ĐÃ THU': s.totalPaid,
+    'CÒN LẠI': s.remainingAmount,
+    'TRẠNG THÁI': statusLabel(c),
+    'GHI CHÚ': c.note ?? '',
+    'THAM CHIẾU 1 - HỌ TÊN': c.references?.[0]?.name ?? '',
+    'THAM CHIẾU 1 - SĐT': c.references?.[0]?.phone ?? '',
+    'THAM CHIẾU 1 - QUAN HỆ': c.references?.[0]?.relationship ?? '',
+    'THAM CHIẾU 2 - HỌ TÊN': c.references?.[1]?.name ?? '',
+    'THAM CHIẾU 2 - SĐT': c.references?.[1]?.phone ?? '',
+    'THAM CHIẾU 2 - QUAN HỆ': c.references?.[1]?.relationship ?? '',
+  };
+}
+
+function appendContractSheet(
+  wb: XLSX.WorkBook,
+  sheetName: string,
+  list: LoanContract[]
+): void {
+  const rows = list.map(buildContractExportRow);
+  const ws = XLSX.utils.json_to_sheet(rows);
+  // Preserve leading zeros for MÃ HĐ (2), CCCD/ CMND (5), Số điện thoại (6), Tham chiếu SĐT (26, 29)
+  forceTextColumns(ws, [2, 5, 6, 26, 29]);
+  ws['!cols'] = CONTRACT_COL_WIDTHS;
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+}
+
 export async function exportContractsToExcel(
   contracts: LoanContract[],
-  monthFilter?: string
+  monthFilter?: string,
+  typeFilter: ContractCategoryFilter = 'all'
 ): Promise<string> {
+  const typeScoped = filterContractsByType(contracts, typeFilter);
   const targetContracts =
     monthFilter && monthFilter !== 'all'
-      ? contracts.filter((c) => getVnMonthYear(c.createdDate) === monthFilter)
-      : contracts;
+      ? typeScoped.filter((c) => getVnMonthYear(c.createdDate) === monthFilter)
+      : typeScoped;
 
   if (targetContracts.length === 0) {
     throw new Error(
@@ -376,42 +479,6 @@ export async function exportContractsToExcel(
         : 'Không có hồ sơ nào để xuất.'
     );
   }
-
-  const contractRows = targetContracts.map((c) => {
-    const s = computeContractSummary(c);
-    return {
-      'NGÀY LÊN HỒ SƠ': c.createdDate,
-      'MÃ HĐ': c.contractCode,
-      'TÊN KHÁCH HÀNG': c.customerName,
-      'Giới tính': c.gender,
-      'CCCD/ CMND': c.nationalId,
-      'Số điện thoại': c.phone,
-      'Địa chỉ': c.address,
-      'HÀNG HÓA': c.productName ?? '',
-      'GIÁ SẢN PHẨM': c.productPrice ?? '',
-      'TRẢ TRƯỚC': c.downPayment ?? '',
-      'SỐ TIỀN VAY': c.loanPrincipal ?? '',
-      'PHÍ HỒ SƠ': c.documentFee ?? 0,
-      'BẢO HIỂM': c.insuranceFee ?? 0,
-      'LÃI SUẤT (%/THÁNG)': c.interestRateMonthly ?? 0,
-      'TIỀN LÃI': c.totalInterestAmount ?? 0,
-      'TỔNG TIỀN': s.totalExpected,
-      'SỐ KỲ': s.totalTerms,
-      'TIỀN MỖI KỲ': c.amountPerTerm,
-      'NGÀY ĐÓNG KỲ ĐẦU': c.firstDueDate,
-      'SỐ KỲ ĐÃ ĐÓNG': s.paidTermsCount,
-      'ĐÃ THU': s.totalPaid,
-      'CÒN LẠI': s.remainingAmount,
-      'TRẠNG THÁI': statusLabel(c),
-      'GHI CHÚ': c.note ?? '',
-      'THAM CHIẾU 1 - HỌ TÊN': c.references?.[0]?.name ?? '',
-      'THAM CHIẾU 1 - SĐT': c.references?.[0]?.phone ?? '',
-      'THAM CHIẾU 1 - QUAN HỆ': c.references?.[0]?.relationship ?? '',
-      'THAM CHIẾU 2 - HỌ TÊN': c.references?.[1]?.name ?? '',
-      'THAM CHIẾU 2 - SĐT': c.references?.[1]?.phone ?? '',
-      'THAM CHIẾU 2 - QUAN HỆ': c.references?.[1]?.relationship ?? '',
-    };
-  });
 
   const termRows: Record<string, string | number>[] = [];
   for (const c of targetContracts) {
@@ -438,36 +505,18 @@ export async function exportContractsToExcel(
   }
 
   const wb = XLSX.utils.book_new();
-  const ws1 = XLSX.utils.json_to_sheet(contractRows);
-  // Preserve leading zeros for MÃ HĐ (1), CCCD/ CMND (4), Số điện thoại (5), Tham chiếu SĐT (25, 28)
-  forceTextColumns(ws1, [1, 4, 5, 25, 28]);
-  ws1['!cols'] = [
-    { wch: 16 },
-    { wch: 15 },
-    { wch: 24 },
-    { wch: 10 },
-    { wch: 16 },
-    { wch: 24 },
-    { wch: 38 },
-    { wch: 24 },
-    { wch: 15 },
-    { wch: 15 },
-    { wch: 15 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 14 },
-    { wch: 15 },
-    { wch: 10 },
-    { wch: 15 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 15 },
-    { wch: 15 },
-    { wch: 18 },
-    { wch: 24 },
-  ];
-  XLSX.utils.book_append_sheet(wb, ws1, SHEET_CONTRACTS);
+  appendContractSheet(wb, SHEET_CONTRACTS, targetContracts);
+
+  if (typeFilter === 'all') {
+    const edList = targetContracts.filter((c) => getContractType(c) === 'ED');
+    const dlList = targetContracts.filter((c) => getContractType(c) === 'DL');
+    if (edList.length > 0) {
+      appendContractSheet(wb, 'ED - Hồ sơ góp', edList);
+    }
+    if (dlList.length > 0) {
+      appendContractSheet(wb, 'DL - Vay tiền mặt', dlList);
+    }
+  }
 
   const ws2 = XLSX.utils.json_to_sheet(termRows);
   forceTextColumns(ws2, [0]);
@@ -478,7 +527,13 @@ export async function exportContractsToExcel(
     monthFilter && monthFilter !== 'all'
       ? `Thang_${monthFilter.replace('/', '-')}`
       : dateTag;
-  const fileName = `HoSoTraGop_${monthTag}.xlsx`;
+  const typePrefix =
+    typeFilter === 'ED'
+      ? 'HoSoGop_ED'
+      : typeFilter === 'DL'
+        ? 'VayTienMat_DL'
+        : 'HoSoTraGop';
+  const fileName = `${typePrefix}_${monthTag}.xlsx`;
 
   if (Platform.OS === 'web') {
     await saveAndShareWorkbookWeb(wb, fileName, 'Xuất file Excel hồ sơ trả góp');
@@ -547,6 +602,7 @@ export async function exportSampleTemplateExcel(): Promise<string> {
   const sampleRows = [
     {
       'NGÀY LÊN HỒ SƠ': '04/10/2026',
+      'LOẠI HỒ SƠ': 'ED - Hồ sơ góp',
       'MÃ HĐ': 'ED041965044',
       'TÊN KHÁCH HÀNG': 'Nguyễn Thị Như Huệ',
       'Giới tính': 'Nữ',
@@ -565,13 +621,36 @@ export async function exportSampleTemplateExcel(): Promise<string> {
       'TIỀN MỖI KỲ': 798000,
       'NGÀY ĐÓNG KỲ ĐẦU': '04/11/2026',
       'SỐ KỲ ĐÃ ĐÓNG': 1,
-      'GHI CHÚ': 'Hồ sơ mẫu',
+      'GHI CHÚ': 'Scheme A',
+    },
+    {
+      'NGÀY LÊN HỒ SƠ': '10/10/2026',
+      'LOẠI HỒ SƠ': 'DL - Vay tiền mặt',
+      'MÃ HĐ': 'DL041988012',
+      'TÊN KHÁCH HÀNG': 'Trần Văn Minh',
+      'Giới tính': 'Nam',
+      'CCCD/ CMND': '068095001234',
+      'Số điện thoại': '0909123456',
+      'Địa chỉ': '12 Nguyễn Văn Cừ, Phường Xuân Hương - Đà Lạt, Tỉnh Lâm Đồng',
+      'HÀNG HÓA': '',
+      'GIÁ SẢN PHẨM': '',
+      'TRẢ TRƯỚC': '',
+      'SỐ TIỀN VAY': 20000000,
+      'PHÍ HỒ SƠ': 500000,
+      'BẢO HIỂM': 0,
+      'LÃI SUẤT (%/THÁNG)': 2.5,
+      'TỔNG TIỀN': 26650000,
+      'SỐ KỲ': 12,
+      'TIỀN MỖI KỲ': 2221000,
+      'NGÀY ĐÓNG KỲ ĐẦU': '10/11/2026',
+      'SỐ KỲ ĐÃ ĐÓNG': 0,
+      'GHI CHÚ': 'Scheme B',
     },
   ];
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(sampleRows);
-  forceTextColumns(ws, [1, 4, 5]);
+  forceTextColumns(ws, [2, 5, 6]);
   XLSX.utils.book_append_sheet(wb, ws, SHEET_CONTRACTS);
 
   const fileName = 'Mau_Nhap_HoSo_TraGop.xlsx';

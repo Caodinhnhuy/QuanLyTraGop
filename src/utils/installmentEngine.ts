@@ -6,6 +6,7 @@ import {
   LoanContract,
   TermStatus,
 } from '../types/loan';
+import { getContractType } from './contractType';
 import {
   addMonthsClamped,
   compareVnDates,
@@ -215,10 +216,19 @@ export function createContractFromForm(input: ContractFormInput): LoanContract {
     firstDueDate: input.firstDueDate,
   });
 
+  const normalizedCode = input.contractCode.trim().toUpperCase();
+  const resolvedType =
+    normalizedCode.startsWith('DL')
+      ? 'DL'
+      : normalizedCode.startsWith('ED')
+        ? 'ED'
+        : input.contractType ?? getContractType(normalizedCode);
+
   return {
     id: generateId(),
     createdDate: input.createdDate.trim(),
-    contractCode: input.contractCode.trim().toUpperCase(),
+    contractCode: normalizedCode,
+    contractType: resolvedType,
     customerName: input.customerName.trim(),
     gender: input.gender,
     nationalId: input.nationalId.trim(),
@@ -250,10 +260,19 @@ export function updateContractFromForm(
       })
     : existing.installments;
 
+  const normalizedCode = input.contractCode.trim().toUpperCase();
+  const resolvedType =
+    normalizedCode.startsWith('DL')
+      ? 'DL'
+      : normalizedCode.startsWith('ED')
+        ? 'ED'
+        : input.contractType ?? getContractType(normalizedCode);
+
   return {
     ...existing,
     createdDate: input.createdDate.trim(),
-    contractCode: input.contractCode.trim().toUpperCase(),
+    contractCode: normalizedCode,
+    contractType: resolvedType,
     customerName: input.customerName.trim(),
     gender: input.gender,
     nationalId: input.nationalId.trim(),

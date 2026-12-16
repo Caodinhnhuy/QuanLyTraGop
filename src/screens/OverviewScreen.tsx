@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -14,10 +14,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
 import { ContractCard } from '../components/ContractCard';
+import { TypeSegmentedControl } from '../components/TypeSegmentedControl';
 import { useAuth } from '../context/AuthContext';
 import { useContracts } from '../context/ContractsContext';
 import { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { Colors } from '../theme/colors';
+import { ContractCategoryFilter } from '../types/loan';
+import {
+  countContractsByType,
+  filterContractsByType,
+  getContractType,
+} from '../utils/contractType';
 import { formatCompactVnd, formatVnd, getTodayVnDate } from '../utils/formatters';
 import {
   computeContractSummary,
@@ -32,7 +39,14 @@ type Props = CompositeScreenProps<
 export function OverviewScreen({ navigation }: Props) {
   const { user } = useAuth();
   const { contracts, loading, payNextTerm, loadSampleData } = useContracts();
+  const [selectedType, setSelectedType] = useState<ContractCategoryFilter>('all');
   const today = getTodayVnDate();
+
+  const typeCounts = useMemo(() => countContractsByType(contracts), [contracts]);
+  const scopedContracts = useMemo(
+    () => filterContractsByType(contracts, selectedType),
+    [contracts, selectedType]
+  );
 
   const greetingName = useMemo(() => {
     const raw = user?.fullName?.trim();
@@ -51,8 +65,19 @@ export function OverviewScreen({ navigation }: Props) {
     let dueSoonContracts = 0;
     let completedContracts = 0;
     let overdueAmount = 0;
+    let edRemaining = 0;
+    let dlRemaining = 0;
 
     for (const c of contracts) {
+      const s = computeContractSummary(c, today);
+      if (getContractType(c) === 'DL') {
+        dlRemaining += s.remainingAmount;
+      } else {
+        edRemaining += s.remainingAmount;
+      }
+    }
+
+    for (const c of scopedContracts) {
       const s = computeContractSummary(c, today);
       totalExpected += s.totalExpected;
       totalPaid += s.totalPaid;
@@ -63,13 +88,13 @@ export function OverviewScreen({ navigation }: Props) {
       else if (s.overallStatus === 'completed') completedContracts += 1;
     }
 
-    const urgentList = sortContractsByUrgency(contracts, today).filter((c) => {
+    const urgentList = sortContractsByUrgency(scopedContracts, today).filter((c) => {
       const st = computeContractSummary(c, today).overallStatus;
       return st === 'overdue' || st === 'due_soon';
     });
 
     return {
-      totalContracts: contracts.length,
+      totalContracts: scopedContracts.length,
       totalExpected,
       totalPaid,
       remainingAmount: Math.max(0, totalExpected - totalPaid),
@@ -77,9 +102,11 @@ export function OverviewScreen({ navigation }: Props) {
       dueSoonContracts,
       completedContracts,
       overdueAmount,
+      edRemaining,
+      dlRemaining,
       urgentList,
     };
-  }, [contracts, today]);
+  }, [contracts, scopedContracts, today]);
 
   if (loading) {
     return (
@@ -105,6 +132,7 @@ export function OverviewScreen({ navigation }: Props) {
                 navigation.navigate('Contracts', {
                   initialFilter:
                     stats.overdueContracts > 0 ? 'overdue' : 'due_soon',
+                  initialType: selectedType,
                 })
               }
             >
@@ -139,25 +167,61 @@ export function OverviewScreen({ navigation }: Props) {
             </Text>
           </View>
           <TouchableOpacity
-            style={styles.headerAddPill}
-            onPress={() => navigation.navigate('ContractForm')}
+            style={[
+              styles.headerAddPill,
+              selectedType === 'DL' && { backgroundColor: '#6D28D9' },
+            ]}
+            onPress={() =>
+              navigation.navigate('ContractForm', {
+                initialType: selectedType === 'DL' ? 'DL' : 'ED',
+              })
+            }
           >
             <Ionicons name="add" size={17} color="#FFFFFF" />
-            <Text style={styles.headerAddText}>Hồ sơ mới</Text>
+            <Text style={styles.headerAddText}>
+              {selectedType === 'DL' ? 'Vay tiền mặt' : 'Hồ sơ mới'}
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Royal Blue Hero Card */}
-        <View style={styles.heroCard}>
+        {/* Split ED (Hồ sơ góp) vs DL (Vay tiền mặt) */}
+        <TypeSegmentedControl
+          value={selectedType}
+          onChange={setSelectedType}
+          counts={typeCounts}
+          style={{ marginBottom: 12 }}
+        />
+
+        {/* Royal Blue / Violet Hero Card */}
+        <View
+          style={[
+            styles.heroCard,
+            selectedType === 'DL' && {
+              backgroundColor: '#4C1D95',
+              borderColor: '#6D28D9',
+              shadowColor: '#4C1D95',
+            },
+          ]}
+        >
           <View style={styles.heroTop}>
             <View style={styles.heroDateRow}>
               <Ionicons name="calendar" size={14} color={Colors.goldAccent} />
-              <Text style={styles.heroDate}>Hôm nay • {today}</Text>
+              <Text style={styles.heroDate}>
+                Hôm nay • {today}
+                {selectedType === 'ED'
+                  ? ' • ED Góp'
+                  : selectedType === 'DL'
+                    ? ' • DL Tiền mặt'
+                    : ''}
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.heroBadge}
               onPress={() =>
-                navigation.navigate('Contracts', { initialFilter: 'all' })
+                navigation.navigate('Contracts', {
+                  initialFilter: 'all',
+                  initialType: selectedType,
+                })
               }
             >
               <Text style={styles.heroBadgeText}>
@@ -168,15 +232,48 @@ export function OverviewScreen({ navigation }: Props) {
 
           <View style={styles.heroMainRow}>
             <View style={styles.heroTitleBlock}>
-              <Text style={styles.heroLabel}>Tổng còn phải thu</Text>
+              <Text style={styles.heroLabel}>
+                {selectedType === 'ED'
+                  ? 'Còn phải thu (ED • Hồ sơ góp)'
+                  : selectedType === 'DL'
+                    ? 'Còn phải thu (DL • Vay tiền mặt)'
+                    : 'Tổng còn phải thu'}
+              </Text>
               <Text style={styles.heroAmount}>
                 {formatVnd(stats.remainingAmount)}
               </Text>
             </View>
             <View style={styles.moneyBagArt}>
-              <Ionicons name="wallet" size={32} color="#FDE047" />
+              <Ionicons
+                name={selectedType === 'DL' ? 'cash' : 'wallet'}
+                size={32}
+                color="#FDE047"
+              />
             </View>
           </View>
+
+          {selectedType === 'all' && contracts.length > 0 && (
+            <View style={styles.splitRow}>
+              <TouchableOpacity
+                style={styles.splitChip}
+                onPress={() => setSelectedType('ED')}
+              >
+                <Text style={styles.splitChipLabel}>ED • Hồ sơ góp ({typeCounts.ED})</Text>
+                <Text style={styles.splitChipVal}>
+                  Còn {formatCompactVnd(stats.edRemaining)}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.splitChip}
+                onPress={() => setSelectedType('DL')}
+              >
+                <Text style={styles.splitChipLabel}>DL • Tiền mặt ({typeCounts.DL})</Text>
+                <Text style={styles.splitChipVal}>
+                  Còn {formatCompactVnd(stats.dlRemaining)}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <View style={styles.heroMetricsRow}>
             <View style={styles.heroMetricItem}>
@@ -198,7 +295,9 @@ export function OverviewScreen({ navigation }: Props) {
                 <Ionicons name="document-text" size={13} color={Colors.primary} />
               </View>
               <View>
-                <Text style={styles.heroMetricLabel}>Tổng gói góp</Text>
+                <Text style={styles.heroMetricLabel}>
+                  {selectedType === 'DL' ? 'Tổng tiền mặt' : 'Tổng gói góp'}
+                </Text>
                 <Text style={styles.heroMetricValue}>
                   {formatCompactVnd(stats.totalExpected)}
                 </Text>
@@ -226,7 +325,10 @@ export function OverviewScreen({ navigation }: Props) {
           <TouchableOpacity
             style={[styles.kpiCard, styles.kpiCardDanger]}
             onPress={() =>
-              navigation.navigate('Contracts', { initialFilter: 'overdue' })
+              navigation.navigate('Contracts', {
+                initialFilter: 'overdue',
+                initialType: selectedType,
+              })
             }
           >
             <View style={styles.kpiHeader}>
@@ -251,7 +353,10 @@ export function OverviewScreen({ navigation }: Props) {
           <TouchableOpacity
             style={[styles.kpiCard, styles.kpiCardWarning]}
             onPress={() =>
-              navigation.navigate('Contracts', { initialFilter: 'due_soon' })
+              navigation.navigate('Contracts', {
+                initialFilter: 'due_soon',
+                initialType: selectedType,
+              })
             }
           >
             <View style={styles.kpiHeader}>
@@ -309,7 +414,10 @@ export function OverviewScreen({ navigation }: Props) {
               </View>
               <TouchableOpacity
                 onPress={() =>
-                  navigation.navigate('Contracts', { initialFilter: 'all' })
+                  navigation.navigate('Contracts', {
+                    initialFilter: 'all',
+                    initialType: selectedType,
+                  })
                 }
               >
                 <Text style={styles.seeAllText}>Xem tất cả →</Text>
@@ -526,6 +634,31 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(250,204,21,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  splitRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  splitChip: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  splitChipLabel: {
+    color: '#CFE0FF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  splitChipVal: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+    marginTop: 2,
   },
   heroMetricsRow: {
     flexDirection: 'row',

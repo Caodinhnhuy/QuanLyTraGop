@@ -26,7 +26,8 @@ import {
   VnWard,
 } from '../services/vietnamAddressService';
 import { Colors } from '../theme/colors';
-import { Gender, ReferencePerson } from '../types/loan';
+import { ContractType, Gender, ReferencePerson } from '../types/loan';
+import { applyContractTypePrefix, getContractType } from '../utils/contractType';
 import {
   addMonthsClamped,
   formatNumberGrouped,
@@ -55,10 +56,14 @@ const SCHEME_OPTIONS = ['Scheme A', 'Scheme B', 'Scheme C', 'Scheme D', 'Scheme 
 
 export function ContractFormScreen({ navigation, route }: Props) {
   const contractId = route.params?.contractId;
+  const initialType = route.params?.initialType ?? 'ED';
   const { getContractById, addContract, editContract } = useContracts();
   const existing = contractId ? getContractById(contractId) : undefined;
 
   const today = getTodayVnDate();
+  const [contractType, setContractType] = useState<ContractType>(
+    existing ? getContractType(existing) : initialType
+  );
   const [createdDate, setCreatedDate] = useState(existing?.createdDate ?? today);
   const [contractCode, setContractCode] = useState(existing?.contractCode ?? '');
   const [customerName, setCustomerName] = useState(existing?.customerName ?? '');
@@ -276,6 +281,23 @@ export function ContractFormScreen({ navigation, route }: Props) {
     });
   }, [totalAmount, totalTerms, amountPerTerm, firstDueDate]);
 
+  const handleSelectContractType = (nextType: ContractType) => {
+    setContractType(nextType);
+    if (contractCode.trim()) {
+      setContractCode((prev) => applyContractTypePrefix(prev, nextType));
+    }
+  };
+
+  const handleContractCodeChange = (txt: string) => {
+    setContractCode(txt);
+    const upper = txt.trim().toUpperCase();
+    if (upper.startsWith('DL')) {
+      setContractType('DL');
+    } else if (upper.startsWith('ED')) {
+      setContractType('ED');
+    }
+  };
+
   const handleSave = async () => {
     if (!contractCode.trim()) {
       appAlert('Thiếu thông tin', 'Vui lòng nhập Mã hợp đồng (MÃ HĐ).');
@@ -299,19 +321,22 @@ export function ContractFormScreen({ navigation, route }: Props) {
       { name: ref2Name, phone: ref2Phone, relationship: ref2Relation },
     ];
 
+    const isCashLoan = contractType === 'DL';
+
     const input = {
       createdDate,
       contractCode,
+      contractType,
       customerName,
       gender,
       nationalId,
       phone,
       address,
-      productName,
+      productName: isCashLoan ? '' : productName,
       note,
       references,
-      productPrice,
-      downPayment,
+      productPrice: isCashLoan ? 0 : productPrice,
+      downPayment: isCashLoan ? 0 : downPayment,
       loanPrincipal,
       interestRateMonthly,
       documentFee,
@@ -354,11 +379,46 @@ export function ContractFormScreen({ navigation, route }: Props) {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>1. Thông tin hồ sơ</Text>
 
+          <Text style={styles.label}>Loại hồ sơ *</Text>
+          <View style={styles.segmentRow}>
+            {(
+              [
+                { key: 'ED', label: 'ED • Hồ sơ góp' },
+                { key: 'DL', label: 'DL • Vay tiền mặt' },
+              ] as const
+            ).map((opt) => {
+              const active = contractType === opt.key;
+              const activeColor = opt.key === 'DL' ? '#6D28D9' : Colors.primary;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[
+                    styles.segmentBtn,
+                    active && {
+                      backgroundColor: activeColor,
+                      borderColor: activeColor,
+                    },
+                  ]}
+                  onPress={() => handleSelectContractType(opt.key)}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      active && styles.segmentTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <Text style={styles.label}>Mã hợp đồng (MÃ HĐ) *</Text>
           <TextInput
             style={styles.input}
             value={contractCode}
-            onChangeText={setContractCode}
+            onChangeText={handleContractCodeChange}
             autoCapitalize="characters"
           />
 
@@ -474,12 +534,16 @@ export function ContractFormScreen({ navigation, route }: Props) {
             multiline
           />
 
-          <Text style={styles.label}>Tên hàng hóa / Sản phẩm</Text>
-          <TextInput
-            style={styles.input}
-            value={productName}
-            onChangeText={setProductName}
-          />
+          {contractType !== 'DL' && (
+            <>
+              <Text style={styles.label}>Tên hàng hóa / Sản phẩm</Text>
+              <TextInput
+                style={styles.input}
+                value={productName}
+                onChangeText={setProductName}
+              />
+            </>
+          )}
 
           <Text style={styles.label}>Scheme</Text>
           <TouchableOpacity
@@ -548,38 +612,44 @@ export function ContractFormScreen({ navigation, route }: Props) {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>2. Tính lãi, phí hồ sơ & bảo hiểm</Text>
 
-          <View style={styles.rowTwo}>
-            <View style={styles.col}>
-              <Text style={styles.label}>Giá sản phẩm (VNĐ)</Text>
-              <TextInput
-                style={styles.input}
-                value={productPriceText}
-                onChangeText={(txt) => {
-                  const val = parseCurrencyDigits(txt);
-                  const nextStr = val > 0 ? formatNumberGrouped(val) : '';
-                  setProductPriceText(nextStr);
-                  handleProductOrDownChange(nextStr, downPaymentText);
-                }}
-                keyboardType="number-pad"
-              />
+          {contractType !== 'DL' && (
+            <View style={styles.rowTwo}>
+              <View style={styles.col}>
+                <Text style={styles.label}>Giá sản phẩm (VNĐ)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={productPriceText}
+                  onChangeText={(txt) => {
+                    const val = parseCurrencyDigits(txt);
+                    const nextStr = val > 0 ? formatNumberGrouped(val) : '';
+                    setProductPriceText(nextStr);
+                    handleProductOrDownChange(nextStr, downPaymentText);
+                  }}
+                  keyboardType="number-pad"
+                />
+              </View>
+              <View style={styles.col}>
+                <Text style={styles.label}>Trả trước (VNĐ)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={downPaymentText}
+                  onChangeText={(txt) => {
+                    const val = parseCurrencyDigits(txt);
+                    const nextStr = val > 0 ? formatNumberGrouped(val) : '';
+                    setDownPaymentText(nextStr);
+                    handleProductOrDownChange(productPriceText, nextStr);
+                  }}
+                  keyboardType="number-pad"
+                />
+              </View>
             </View>
-            <View style={styles.col}>
-              <Text style={styles.label}>Trả trước (VNĐ)</Text>
-              <TextInput
-                style={styles.input}
-                value={downPaymentText}
-                onChangeText={(txt) => {
-                  const val = parseCurrencyDigits(txt);
-                  const nextStr = val > 0 ? formatNumberGrouped(val) : '';
-                  setDownPaymentText(nextStr);
-                  handleProductOrDownChange(productPriceText, nextStr);
-                }}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
+          )}
 
-          <Text style={styles.label}>Số tiền vay gốc (VNĐ)</Text>
+          <Text style={styles.label}>
+            {contractType === 'DL'
+              ? 'Số tiền vay tiền mặt (VNĐ)'
+              : 'Số tiền vay gốc (VNĐ)'}
+          </Text>
           <TextInput
             style={styles.input}
             value={loanPrincipalText}
@@ -877,7 +947,11 @@ export function ContractFormScreen({ navigation, route }: Props) {
 
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
           <Text style={styles.saveBtnText}>
-            {existing ? 'Lưu thay đổi' : 'Tạo hồ sơ trả góp'}
+            {existing
+              ? 'Lưu thay đổi'
+              : contractType === 'DL'
+                ? 'Tạo hồ sơ vay tiền mặt'
+                : 'Tạo hồ sơ trả góp'}
           </Text>
         </TouchableOpacity>
       </ScrollView>

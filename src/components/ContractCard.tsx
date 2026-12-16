@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React from 'react';
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../theme/colors';
+import { getContractType, getContractTypeMeta } from '../utils/contractType';
 import { LoanContract } from '../types/loan';
 import { appAlert } from '../utils/appAlert';
 import { extractPhoneNumbers, formatVnd } from '../utils/formatters';
@@ -26,6 +27,7 @@ export function ContractCard({
 }: ContractCardProps) {
   const summary = computeContractSummary(contract);
   const phones = extractPhoneNumbers(contract.phone);
+  const typeMeta = getContractTypeMeta(getContractType(contract));
 
   const handleCall = () => {
     if (phones.length === 0) return;
@@ -84,12 +86,36 @@ export function ContractCard({
       onPress={onPress}
     >
       <View style={styles.topRow}>
-        <View style={styles.codePill}>
-          <HighlightedText
-            text={contract.contractCode}
-            query={searchQuery}
-            style={styles.codeText}
-          />
+        <View style={styles.topLeftGroup}>
+          <View
+            style={[
+              styles.codePill,
+              {
+                backgroundColor: typeMeta.badgeBg,
+                borderColor: typeMeta.badgeBorder,
+              },
+            ]}
+          >
+            <HighlightedText
+              text={contract.contractCode}
+              query={searchQuery}
+              style={[styles.codeText, { color: typeMeta.badgeTextColor }]}
+            />
+          </View>
+          <View
+            style={[
+              styles.typeTag,
+              {
+                backgroundColor: typeMeta.badgeBg,
+                borderColor: typeMeta.badgeBorder,
+              },
+            ]}
+          >
+            <Ionicons name={typeMeta.iconName} size={11} color={typeMeta.badgeTextColor} />
+            <Text style={[styles.typeTagText, { color: typeMeta.badgeTextColor }]}>
+              {typeMeta.badgeText}
+            </Text>
+          </View>
         </View>
         <StatusBadge
           status={summary.overallStatus}
@@ -232,7 +258,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 8,
+  },
+  topLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+  },
+  typeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  typeTagText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   codePill: {
     backgroundColor: Colors.primarySoft,
